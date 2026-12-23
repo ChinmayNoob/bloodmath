@@ -5,7 +5,7 @@
 <script>if(location.protocol==='http:'&&location.hostname.endsWith('.chinmay.fyi'))location.protocol='https:'</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bloodmath | Mental math speed game, solo or 1v1</title>
-<meta name="description" content="A free arithmetic speed game. Every right answer plays the drum that keeps something asleep. Stop, and it wakes. Play solo or 1v1 online.">
+<meta name="description" content="A free arithmetic speed game. Every right answer adds a drum to the beat that keeps something asleep. Stop, and it wakes. Play solo or 1v1 online.">
 <link rel="canonical" href="https://bloodmath.chinmay.fyi/">
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -24,8 +24,8 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The word BLOODBATH on a black stone wall, its second B slashed out in blood and an M painted above it. Two red eyes look out of the O’s.">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":["VideoGame","WebApplication"],"name":"Bloodmath","url":"https://bloodmath.chinmay.fyi/","image":"https://bloodmath.chinmay.fyi/og.jpg","description":"An arithmetic speed game with something asleep behind it. Every right answer plays the drum that keeps it asleep. Stop answering, and it wakes.","genre":["Educational","Rhythm","Horror"],"applicationCategory":"GameApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript and WebAssembly","gamePlatform":"Web browser","playMode":["SinglePlayer","MultiPlayer"],"inLanguage":"en","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"trailer":{"@id":"https://bloodmath.chinmay.fyi/trailer#video"}}</script>
-<meta name="claude:search" content="Bloodmath is an arithmetic speed game, like Zetamac inside a horror story. You type answers against the clock, every right answer plays one drum over a slow heartbeat, and if you stop, two huge eyes open. Play solo, race a friend's run from a link, or duel another person live. It is black stone, bone white and one red.">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":["VideoGame","WebApplication"],"name":"Bloodmath","url":"https://bloodmath.chinmay.fyi/","image":"https://bloodmath.chinmay.fyi/og.jpg","description":"An arithmetic speed game with something asleep behind it. Every right answer adds a drum to the beat that keeps it asleep. Stop answering, and it wakes.","genre":["Educational","Rhythm","Horror"],"applicationCategory":"GameApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript and WebAssembly","gamePlatform":"Web browser","playMode":["SinglePlayer","MultiPlayer"],"inLanguage":"en","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"trailer":{"@id":"https://bloodmath.chinmay.fyi/trailer#video"}}</script>
+<meta name="claude:search" content="Bloodmath is an arithmetic speed game, like Zetamac inside a horror story. You type answers against the clock, every right answer adds a drum to a looping beat, and if you stop, two huge eyes open. Play solo, race a friend's run from a link, or duel another person live. It is black stone, bone white and one red.">
 <link rel="preload" href="sometype-mono.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:"Sometype Mono";src:url(sometype-mono.woff2) format("woff2");font-weight:400 600;font-display:swap}
@@ -150,7 +150,7 @@ h1 .pool{animation:rise 1.4s cubic-bezier(.3,0,.2,1) backwards}h1 .run{animation
 <main id="stage">
   <section id="home">
     <div class="hero"><h1><span class="vh">Bloodmath</span>__LOGO__</h1>
-    <p>Something sleeps in the dark. Every right answer plays the drum that keeps it asleep. Stop, and it wakes. <a href="trailer.html">Watch the trailer</a></p></div>
+    <p>Something sleeps in the dark. Every right answer adds a drum to the beat that keeps it asleep. Stop, and it wakes. <a href="trailer.html">Watch the trailer</a></p></div>
     <div class="menu">
       <fieldset id="modes" class="seg"><legend class="vh">Mode</legend></fieldset>
       <div class="set" id="local">
@@ -202,11 +202,16 @@ const day=()=>{const d=new Date();return d.getFullYear()*1e4+(d.getMonth()+1)*10
 // Best, today's best, the average of the last ten, and the last twenty, at one length and set of signs.
 function marks(k){const l=(runs[k]??[]).filter(r=>Array.isArray(r)&&Number.isFinite(r[0])),t=l.filter(r=>r[1]===day()).map(r=>r[0]),ten=l.slice(-10).map(r=>r[0]);return{best:Math.max(best[k]?.score??0,...l.map(r=>r[0]),0),day:t.length?Math.max(...t):null,ten:ten.length?Math.round(ten.reduce((a,b)=>a+b)/ten.length):null,last:l.slice(-20).map(r=>r[0])}}
 
+// ---- the beat, heard but not shown ----
+// `count` is how many answers each drum has earned; the Blood core turns that into a pattern. The board tells the song how far along it is.
+const count=[0,0,0,0],N=32,pBoard=mem(N);at(Uint8Array,pBoard,N).fill(0);
+const board=()=>at(Uint8Array,pBoard,N),place=r=>e.bloodmath_place(pBoard,N,r,0),shed=()=>e.bloodmath_shed(pBoard,N,0),hits=()=>board().reduce((n,x)=>n+(x>0),0),full=()=>board().reduce((a,x)=>a+x,0);
+
 // ---- sound ----
-// Nothing loops. There is a low hum, a slow heart, and the player: each right answer is one drum and one note of a tune.
+// Every right answer adds a drum to a looping beat, and the song around it grows from verse to build to drop.
 // Every instrument is synthesised by the Blood core on another thread, so the page never waits for it.
-const KICK=0,SNARE=1,HAT=2,BASS=3,BELL=4,HALL=5,GROAN=7,HEART=8,HORN=9,BREATH=12,THUD=13,BOX=15,RATE=48000;
-const SECS={0:.6,1:.4,2:.3,3:.8,4:2.6,5:3.2,7:.9,8:.7,9:2.8,12:1.4,13:.15,15:2.2},ORDER=[KICK,BOX,HEART,THUD,HAT,SNARE,BASS,HALL,BELL,GROAN,BREATH,HORN],TUNE=[0,3,7,5,3,2,-2,0],pcm={},bufs={};
+const KICK=0,SNARE=1,HAT=2,BASS=3,BELL=4,HALL=5,ORGAN=6,GROAN=7,HEART=8,HORN=9,DARK=10,BREATH=12,THUD=13,ROOM=14,BOX=15,RATE=48000;
+const SECS=[.6,.4,.3,.8,2.6,3.2,4,.9,.7,2.8,4,0,1.4,.15,4,2.2],ORDER=[KICK,HAT,BOX,SNARE,BASS,ORGAN,THUD,HALL,BREATH,BELL,HEART,GROAN,ROOM,HORN,DARK],pcm={},bufs={};
 {
   const slowly=()=>{const todo=ORDER.filter(k=>!pcm[k]);(function next(){const k=todo.shift();if(k==null)return;const n=Math.round(RATE*SECS[k]),p=mem(n*4);e.bloodmath_voice(p,n,k);pcm[k]=at(Float32Array,p,n).slice();e.blood_free(p,n*4);setTimeout(next,60)})()};
   try{
@@ -214,50 +219,100 @@ const SECS={0:.6,1:.4,2:.3,3:.8,4:2.6,5:3.2,7:.9,8:.7,9:2.8,12:1.4,13:.15,15:2.2
     w.onmessage=m=>{pcm[m.data[0]]=m.data[1]};w.onerror=slowly;w.postMessage({wasm:WASM,secs:SECS,order:ORDER});
   }catch{slowly()}
 }
-const db=x=>10**(x/20),loud01=()=>set.mute?0:1.15*(set.vol/70)**1.6;
-let ac,out,run,bed,hall,five,pipe,pipe2,pulseAt=0,note=0,breathed=0,rung=false;
+const loud01=()=>set.mute?0:.95*(set.vol/100)**1.6;
+let ac,out,music,pads,echo,dull,hall,loops={};
 const buf=k=>bufs[k]??=pcm[k]&&(()=>{const b=ac.createBuffer(1,pcm[k].length,RATE);b.copyToChannel(pcm[k],0);return b})();
 function wake(){
   if(ac){if(ac.state!=='running')ac.resume();return}
   try{ac=new(window.AudioContext||webkitAudioContext)({latencyHint:'interactive'})}catch{return}
-  const gain=(v,to)=>{const g=ac.createGain();g.gain.value=v;g.connect(to);return g},lim=ac.createDynamicsCompressor();lim.threshold.value=-10;lim.ratio.value=8;lim.attack.value=.002;lim.release.value=.15;
+  const lim=ac.createDynamicsCompressor();lim.threshold.value=-14;lim.knee.value=8;lim.ratio.value=10;lim.attack.value=.002;lim.release.value=.12;
+  out=ac.createGain();out.gain.value=loud01();const low=ac.createBiquadFilter(),air=ac.createBiquadFilter();low.type='lowshelf';low.frequency.value=120;low.gain.value=-5;air.type='peaking';air.frequency.value=4200;air.Q.value=.7;air.gain.value=-5;
   // The last stage can never pass this ceiling, whatever stacks up before it.
-  const top=ac.createWaveShaper(),curve=new Float32Array(1025);for(let i=0;i<1025;i++){const x=i/512-1;curve[i]=Math.abs(x)<.7?x:Math.sign(x)*(.7+.25*Math.tanh((Math.abs(x)-.7)/.25))}top.curve=curve;
-  lim.connect(top).connect(ac.destination);out=gain(loud01(),lim);run=gain(1,out);bed=gain(0,run);
-  const hum=(hz,v)=>{const o=ac.createOscillator(),g=gain(v,bed);o.frequency.value=hz;o.connect(g);o.start();return g.gain};
-  const ready=[room,...ORDER.map(k=>()=>buf(k))];(function next(){const f=ready[0];if(!f)return;if(f())ready.shift();setTimeout(next,ready.length?25:0)})();
-  hum(55,db(-25));hum(55.3,db(-29));hum(110,db(-31));hum(165,db(-36));five=hum(82.4,0);pipe=hum(220,0);pipe2=hum(110.4,0);
+  const top=ac.createWaveShaper(),curve=new Float32Array(1025);for(let i=0;i<1025;i++){const x=i/512-1;curve[i]=Math.tanh(x*1.25)*.82}top.curve=curve;top.oversample='2x';
+  out.connect(low).connect(air).connect(lim).connect(top).connect(ac.destination);
+  dull=ac.createBiquadFilter();dull.type='lowpass';dull.frequency.value=19000;dull.connect(out);music=ac.createGain();music.connect(dull);
+  hall=ac.createGain();hall.gain.value=.8;
+  // Each instrument is readied as soon as it has been made, the echo of the hall first.
+  const echoes=()=>{if(!buf(HALL))return false;const ir=ac.createConvolver();ir.buffer=buf(HALL);hall.connect(ir).connect(out);return true},ready=[echoes,...ORDER.map(k=>()=>buf(k))];(function next(){if(!ready.length)return;if(ready[0]())ready.shift();setTimeout(next,25)})();
+  // Tuned parts duck under every kick, and the tune leaves an echo three sixteenths behind itself.
+  pads=ac.createGain();pads.connect(music);echo=ac.createDelay(1);const back=ac.createGain(),wet=ac.createGain();back.gain.value=.38;wet.gain.value=.34;echo.connect(back).connect(echo);echo.connect(wet).connect(pads);
 }
-const room=()=>{if(!hall&&buf(HALL)){hall=ac.createConvolver();hall.buffer=buf(HALL);hall.connect(run)}return hall};
-function hit(k,when,level,o={}){
-  if(!ac||ac.state!=='running'||!buf(k))return;
-  const t=Math.max(ac.currentTime,when),s=ac.createBufferSource(),g=ac.createGain(),v=db(level)/.9;s.buffer=buf(k);s.playbackRate.value=2**((o.semi??0)/12);g.gain.setValueAtTime(v,t);
-  if(o.cut){g.gain.setValueAtTime(v,t+o.cut*.45);g.gain.exponentialRampToValueAtTime(v*.001,t+o.cut)}
-  let n=s.connect(g);if(o.low){const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=o.low;n=n.connect(f)}if(o.pan&&ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=o.pan;n=n.connect(p)}
-  n.connect(run);if(o.send&&room()){const w=ac.createGain();w.gain.value=o.send*.55;n.connect(w).connect(hall)}
-  s.start(t);if(o.cut)s.stop(t+o.cut+.02);
+function hit(kind,when,vol,semi=0,send=0,bus=out){
+  if(!ac||ac.state!=='running'||!buf(kind))return;
+  const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf(kind);s.playbackRate.value=2**(semi/12);g.gain.value=vol;s.connect(g).connect(bus);
+  if(send){const w=ac.createGain();w.gain.value=send;g.connect(w).connect(hall)}
+  s.start(Math.max(ac.currentTime,when));
 }
-const glide=(p,v,s)=>p.setTargetAtTime(v,ac.currentTime,s);
-function open$(){note=breathed=0;rung=false;if(ac)pulseAt=ac.currentTime+.4}
-// The hum and the heart. `fear` runs from 0, asleep, to 1, awake; `left` is seconds on the clock.
-function pulse(fear,streak,left){
-  if(!ac||ac.state!=='running')return;
-  const live=state==='play'||state==='count',end=left<1;
-  glide(bed.gain,live&&!end&&fear<=0?1:0,fear>0?.5:.25);glide(five,streak>=8?db(-31):0,.8);glide(pipe,streak>=16?db(-38):0,1);glide(pipe2,streak>=16?db(-34):0,1);
-  if(!live)return;
-  const now=ac.currentTime;if(pulseAt<now-.5)pulseAt=now+.05;
-  while(pulseAt<now+.15){if(!end&&state==='play')hit(HEART,pulseAt,-17+5*fear,{low:240});pulseAt+=60/(60+30*fear)}
-  if(fear>.66&&breathed<1){breathed=1;hit(BREATH,0,-21,{send:.4})}
-  if(fear>=1&&breathed<2){breathed=2;hit(GROAN,0,-14,{semi:-9,send:.6})}
-  if(left<=10&&left>0&&!rung){rung=true;hit(BELL,0,-17,{semi:-12,send:.3})}
+// A held note: loops the organ pipe for `long` seconds with a soft start and end.
+function hold(when,long,semi,vol){
+  if(!ac||ac.state!=='running'||!buf(ORGAN)||vol<.004)return;
+  const s=ac.createBufferSource(),g=ac.createGain(),w=ac.createGain(),t=Math.max(ac.currentTime,when);s.buffer=buf(ORGAN);s.loop=true;s.playbackRate.value=2**(semi/12);w.gain.value=.35;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.05);g.gain.setValueAtTime(vol,t+long-.06);g.gain.linearRampToValueAtTime(0,t+long+.05);
+  s.connect(g).connect(pads);g.connect(w).connect(hall);s.start(t);s.stop(t+long+.1);
 }
-// One right answer, the moment it is typed. After a scare there is a breath of nothing first.
-function strike(row,scared,left){
-  if(!ac)return;let t=ac.currentTime;
-  if(scared){run.gain.cancelScheduledValues(t);run.gain.setValueAtTime(0,t);run.gain.setValueAtTime(1,t+.12);t+=.12;pulseAt=t+.5}breathed=0;
-  if(row===0)hit(KICK,t,-10,{send:.05});else if(row===1)hit(SNARE,t,-16,{cut:.09,send:.12});else if(row===2)hit(HAT,t,-19,{cut:.045,send:.1});else hit(BASS,t,-13,{cut:.45,send:.05});
-  if(left>10)hit(BOX,t,-20,{semi:TUNE[note%8],cut:.3,send:.3});note++;
+function pluck(when,semi,vol){if(!ac||ac.state!=='running'||!buf(BOX))return;hit(BOX,when,vol,semi,.22,pads);const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf(BOX);s.playbackRate.value=2**(semi/12);g.gain.value=vol;s.connect(g).connect(echo);s.start(Math.max(ac.currentTime,when))}
+function duck(when,deep){const g=pads.gain;g.setValueAtTime(1-deep,when);g.linearRampToValueAtTime(1,when+.24)}
+function loop(k,vol,rate=1,send=.3){
+  if(!ac||!buf(k))return;
+  const l=loops[k]??=(()=>{const s=ac.createBufferSource(),g=ac.createGain(),w=ac.createGain();s.buffer=buf(k);s.loop=true;g.gain.value=0;w.gain.value=send;s.connect(g).connect(dull);g.connect(w).connect(hall);s.start();return{s,g}})();
+  l.g.gain.setTargetAtTime(vol,ac.currentTime,.35);l.s.playbackRate.setTargetAtTime(rate,ac.currentTime,.4);
 }
+// The room and the voices follow how frightened it is.
+function mix(){
+  if(!ac)return;
+  const live=state==='play'||state==='count';
+  loop(ROOM,state==='home'?.2:state==='over'?.02:.03+.37*dread);
+  loop(DARK,live?.24*dread:state==='home'?.035:0);
+  dull.frequency.setTargetAtTime(19000*Math.pow(.016,dread),ac.currentTime,.12);
+}
+const SEND=[.03,.3,.06,.03];
+
+// ---- the song ----
+let nextAt=0,tick=0,bar=0,tempo=100,section=0,held=0,plucked=0,onAudio=null,mixAt=0,groaned=0;
+const sixteenth=()=>15/tempo;
+// The next sixteenth note that can still be reached, on the audio clock.
+function grid(){if(!ac||ac.state!=='running')return 0;const now=ac.currentTime+.006,s=sixteenth();let g=nextAt;while(g-s>=now)g-=s;return Math.max(g,now)}
+function beat(){
+  // One clock drives both ears and eyes: the audio clock whenever sound is running.
+  const audio=ac?.state==='running',t=audio?ac.currentTime:pc()/1000;
+  if(audio!==onAudio||nextAt<t-.3||nextAt>t+2){onAudio=audio;nextAt=t+.05}
+  const live=state==='play',loud=live||state==='count'||state==='over'&&pc()-G.doneAt<19000,awake=live&&dread>.72,left=live?left$(pc()):99;
+  while(nextAt<t+.12){
+    if(tick===0){
+      bar=(bar+1)%4;
+      // Every two bars the conductor picks the next section, and only then may the tempo move.
+      if(bar%2===0){
+        const was=section;section=state==='over'?3:e.bloodmath_section(section,held,hits(),0);held=section===was?held+1:1;
+        tempo=e.bloodmath_bpm(G&&state!=='home'?G.score:0);
+        if(live&&section===3&&was!==3)hit(BELL,nextAt,.24,-12,.6);
+        if(live&&section===2)hit(BREATH,nextAt+sixteenth()*32-1.4,.16,0,.4,music);
+      }
+    }
+    const on=tick%2===0,len=awake?.23:sixteenth(),at=nextAt+(on?0:len*.1),key=0,L=p=>e.bloodmath_level(section,p);
+    if(loud&&!awake&&audio){
+      const have=full();
+      // The four drums. Each new answer changes a pattern, so the groove never stands still.
+      for(let r=0;r<4;r++){const v=e.bloodmath_strike(r,count[r],tick);if(!v)continue;hit(r,at,v,r===BASS?e.bloodmath_root(key,bar):r===SNARE&&v<.2?2:0,SEND[r],music);if(r===KICK)duck(at,.5)}
+      if(tick===0){const v=L(5);for(let k=0;k<3;k++)hold(at,len*16,e.bloodmath_chord(key,bar,k),v)}
+      const note=e.bloodmath_tune(key,bar,tick,section===4?13:have);
+      if(note>-99){pluck(at,note,L(4));if(section===3&&have>=22)pluck(at,note+12,L(4)*.3)}
+    }
+    if(live&&(awake?tick%4===0:(dread>.15||left<10)&&tick%8===0))hit(HEART,at,awake?.8:.25+.35*dread,0,.05);
+    tick=(tick+1)%16;nextAt+=len;
+  }
+}
+// A new game starts from an empty beat.
+function fresh(){while(shed()>=0);count.fill(0);tick=0;bar=-1;section=held=0;if(ac){music.gain.cancelScheduledValues(0);music.gain.setValueAtTime(1,ac.currentTime)}hit(BREATH,0,.2,0,.5)}
+// One right answer: its drum's pattern grows from the next step on, and at once
+// a note that climbs with the streak, on the next sixteenth, in the chord of the bar.
+function strike(row,scared){
+  place(row);count[row]++;const when=grid(),rush=when-plucked<sixteenth()*2.5;
+  if(when-plucked>sixteenth()*.9){plucked=when;pluck(when,e.bloodmath_chord(0,bar,3+(G.streak-1)%6),rush?.15:.26)}
+  const n=hits();if(n>=G.peak.n)G.peak={n,cells:[...board()],count:[...count]};if(scared)hit(THUD,grid(),.5,-7,.5);
+}
+function lose(){const c=shed(),r=c>=0?c>>3:-1;if(r>=0)count[r]=Math.max(0,count[r]-3);if(c>=0&&pc()-groaned>700){groaned=pc();hit(GROAN,grid(),.3,-Math.random()*3,.5)}}
+// The end brings back the fullest beat of the run and lets it play out.
+function outro(){while(shed()>=0);if(G.peak.n){board().set(G.peak.cells);G.peak.count.forEach((n,r)=>count[r]=n)}hit(BELL,0,.36,-12,.8);section=3;if(ac){const t=ac.currentTime;music.gain.setValueAtTime(1,t+12);music.gain.linearRampToValueAtTime(0,t+18.5)}}
 
 // ---- the game ----
 let state='home',dread=0,G=null,dare=null,sayTimer;
@@ -267,9 +322,9 @@ function say(t,ms=1800){clearTimeout(sayTimer);put$($('say'),t);if(t&&ms)sayTime
 // A game with a `count` starts by itself. Without one, the clock waits for the first digit.
 function begin({len,ops,seed,rival=null,count=0,dare=null,again=false,warm=false}){
   redeal();const now=pc();dread=0;at(Float32Array,pLid,2).fill(0);delete B.dataset.deep;
-  G={len,ops,seed,rival,dare,again,warm,i:0,score:0,streak:0,log:[],quick:[],pace:3.5,woke:false,goAt:count?now+count*1000:0,end:count?now+(count+len)*1000:Infinity,told:99};
+  G={len,ops,seed,rival,dare,again,warm,i:0,score:0,streak:0,log:[],quick:[],pace:3.5,woke:false,lost:0,peak:{n:0},goAt:count?now+count*1000:0,end:count?now+(count+len)*1000:Infinity,told:99};
   $('versus').hidden=!rival;if(rival)put$($('them').lastElementChild,rival.name);if(dare)put$($('ghost').firstChild,dare.name||'friend');
-  $('ask').hidden=true;$('ans').value='';$('sum').classList.remove('bad');say('');open$();show(count?'count':'play');if(!count)ask(now);$('ans').focus({preventScroll:true});meters(now);
+  $('ask').hidden=true;$('ans').value='';$('sum').classList.remove('bad');say('');fresh();show(count?'count':'play');if(!count)ask(now);$('ans').focus({preventScroll:true});meters(now);
 }
 function ask(now){G.q=deal(G.seed,G.i++,G.ops);G.askedAt=G.quietAt=now;put$($('q'),text(G.q));put$($('read'),`${G.q[0]} ${['plus','times','minus','divided by'][G.q[1]]} ${G.q[2]}`);$('ans').value='';$('sum').classList.remove('bad')}
 const left$=now=>G.goAt&&!G.warm?(G.end-now)/1000:99;
@@ -282,12 +337,13 @@ function right(now){
   const s=(now-G.askedAt)/1000;G.log.push({q:text(G.q),row,s,at:now-G.goAt});
   // It learns how fast you are, so thinking is never punished; only stopping is.
   G.quick.push(s);if(G.quick.length>5)G.quick.shift();if(G.quick.length>2)G.pace=clamp([...G.quick].sort((a,b)=>a-b)[G.quick.length>>1]*1.5+.4,2,6);
-  strike(row,scared,left$(now));if(G.woke){G.woke=false;if(!G.warm)say('it sleeps again')}
+  G.lost=0;strike(row,scared);if(G.woke){G.woke=false;if(!G.warm)say('it sleeps again')}
   if(G.streak>=16)B.dataset.deep='';
   if(!calm)$('ans').animate([{borderColor:'#f0e8dc'},{borderColor:'#dc1f3a'}],{duration:180});
   ask(now);meters(now);
 }
-function watchful(now){if(!G.woke&&fear(now)>=1){G.woke=true;G.streak=0;delete B.dataset.deep;if(!G.warm)say('it is awake',0)}else if(fear(now)>.5)delete B.dataset.deep}
+// Stop, and the beat falls apart one drum at a time.
+function watchful(now){if(fear(now)>=.5&&now-G.lost>1500){G.lost=now;lose()}if(!G.woke&&fear(now)>=1){G.woke=true;hit(HORN,0,.36,-2,.5);G.streak=0;delete B.dataset.deep;if(!G.warm)say('it is awake',0)}else if(fear(now)>.5)delete B.dataset.deep}
 function meters(now){
   const l=G.warm?'–':G.goAt?clamp(Math.ceil((G.end-now)/1000),0,G.len):G.len;put$($('clock').lastChild,l);$('clock').classList.toggle('low',l<=10);put$($('score').lastChild,G.score);
   if(G.dare){let n=0;const t=G.goAt?now-G.goAt:-1;while(n<G.dare.times.length&&G.dare.times[n]<=t)n++;put$($('ghost').lastChild,n)}
@@ -299,7 +355,7 @@ function finish(){
   const k=key(G.len,G.ops);G.old=marks(k).best;
   // The same questions a second time are practice, not a record.
   if(G.score&&!G.again&&!G.rival?.gone){(runs[k]??=[]).push([G.score,day()]);runs[k]=runs[k].slice(-20);save('bloodmath.runs',runs);if(G.score>(best[k]?.score??0)){best[k]={score:G.score};save('bloodmath.best',best)}}
-  hit(THUD,0,-6,{semi:-7,send:.4});hit(HORN,0,-12,{send:.4});show('over');G.rival?.finish?.();results();setTimeout(()=>{if(state==='over'&&!$('over').contains(document.activeElement))$('again').focus({preventScroll:true})},500);
+  outro();show('over');G.rival?.finish?.();results();setTimeout(()=>{if(state==='over'&&!$('over').contains(document.activeElement))$('again').focus({preventScroll:true})},500);
 }
 function results(){
   const r=G.rival,d=G.dare,a=G.score,pts=n=>`${n} ${n===1?'point':'points'}`,b=d?.times.length;
@@ -383,7 +439,7 @@ function duel(p){
       const now=pc(),d=others().find(x=>x.peer===net.peer)?.presence.duel;
       if(d?.id===net.id){
         net.seen=now;if(d.left===true){this.left=this.gone=this.done=true;return}
-        const s=Math.max(this.score,int(d.s,400));if(s>this.score&&state==='play')hit(THUD,0,-24,{pan:.35});this.score=s;if(d.done===true)this.done=true;
+        this.score=Math.max(this.score,int(d.s,400));if(d.done===true)this.done=true;
       }else if(!this.done&&now-net.seen>8000)this.gone=this.done=true;
       if(state==='over'&&!this.done&&now-G.doneAt>8000)this.gone=this.done=true;
     },finish(){share(true)}}});
@@ -545,9 +601,9 @@ $('start').onclick=go;$('back').onclick=$('quit').onclick=()=>{if(state==='over'
 $('invite').onclick=()=>invite($('invite'));$('ask').onclick=()=>{invite($('ask'));$('ans').focus({preventScroll:true})};
 $('again').onclick=()=>{if(G.rival?.net){net={st:'idle'};table='';G=null;set.mode='online'}go()};
 $('send').onclick=()=>give($('send'),runLink(),`I got ${G.score} in ${G.len} seconds on Bloodmath. Same questions, beat me.`);
-const muted=()=>$('mute').setAttribute('aria-pressed',set.mute),level=()=>{if(out)glide(out.gain,loud01(),.02)};
+const muted=()=>$('mute').setAttribute('aria-pressed',set.mute),level=()=>{if(out)out.gain.setTargetAtTime(loud01(),ac.currentTime,.02)};
 $('mute').onclick=()=>{set.mute=!set.mute;keep();muted();wake();level();if(state==='play')$('ans').focus()};
-const fill=()=>$('vol').style.setProperty('--v',set.vol+'%');$('vol').value=set.vol;fill();$('vol').oninput=()=>{set.vol=+$('vol').value;set.mute=set.vol===0;if(!set.vol)set.vol=5;fill();keep();muted();wake();level()};$('vol').onchange=()=>{if(state!=='play')hit(KICK,0,-10);else $('ans').focus()};
+const fill=()=>$('vol').style.setProperty('--v',set.vol+'%');$('vol').value=set.vol;fill();$('vol').oninput=()=>{set.vol=+$('vol').value;set.mute=set.vol===0;if(!set.vol)set.vol=5;fill();keep();muted();wake();level()};$('vol').onchange=()=>{if(state!=='play')hit(KICK,0,.7);else $('ans').focus()};
 function typed(){
   const a=$('ans');a.value=a.value.replace(/\D/g,'');$('sum').classList.remove('bad');
   if(state!=='play'||!a.value)return;
@@ -555,7 +611,7 @@ function typed(){
   // Typing counts as being there.
   G.quietAt=Math.max(G.quietAt,now-1000*(G.pace-1));
   if(a.value===String(G.q[3])){right(now);share()}
-  else if(a.value.length>=String(G.q[3]).length){void $('sum').offsetWidth;$('sum').classList.add('bad');note=0;hit(THUD,0,-19)}
+  else if(a.value.length>=String(G.q[3]).length){void $('sum').offsetWidth;$('sum').classList.add('bad');hit(THUD,0,.3,0,.1)}
 }
 $('ans').oninput=typed;
 if(touch){$('ans').inputMode='none';for(const k of['1','2','3','4','5','6','7','8','9','C','0','Del']){const b=document.createElement('button');if(k==='Del')b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h13v14H8l-6-7zM12 9.500l5 5M17 9.500l-5 5"/></svg>';else b.textContent=k;if(k==='C'||k==='Del')b.className='alt';b.tabIndex=-1;b.setAttribute('aria-label',k==='C'?'Clear':k==='Del'?'Delete':k);b.onpointerdown=ev=>{ev.preventDefault();const a=$('ans');a.value=k==='C'?'':k==='Del'?a.value.slice(0,-1):(a.value+k).slice(0,5);typed()};$('pad').append(b)}}
@@ -601,16 +657,16 @@ function logic(){
   if(state==='count'){
     const n=Math.ceil((G.goAt-now)/1000);
     if(n<=0){show('play');ask(now);$('ans').focus({preventScroll:true})}
-    else{put$($('q'),n);if(n<G.told){G.told=n;if(n<4)hit(HEART,0,-11,{low:300})}}
+    else{put$($('q'),n);if(n<G.told){G.told=n;hit(BELL,0,.4,-12,.6)}}
   }
-  if(state==='play'){if(!G.goAt){pulse(0,0,99);return}G.rival?.update(now-G.goAt);if(now>=G.end||G.rival?.gone){meters(now);finish()}else{watchful(now);pulse(fear(now),G.streak,left$(now));meters(now);share()}}
-  else{pulse(0,0,99);if(state==='over'&&G.rival&&!G.rival.done){G.rival.update(now-G.goAt);if(G.rival.done)results()}}
+  if(state==='play'){if(!G.goAt)return;G.rival?.update(now-G.goAt);if(now>=G.end||G.rival?.gone){meters(now);finish()}else{watchful(now);meters(now);share()}}
+  else if(state==='over'&&G.rival&&!G.rival.done){G.rival.update(now-G.goAt);if(G.rival.done)results()}
 }
 setInterval(logic,250);
 let last=pc(),blink=pc()+5000,skip=0;
 function frame(){
   requestAnimationFrame(frame);
-  const now=pc(),dt=Math.min((now-last)/1000,.05);last=now;logic();
+  const now=pc(),dt=Math.min((now-last)/1000,.05);last=now;logic();beat();if(now>mixAt){mixAt=now+120;mix()}
   dread+=(fear(now)-dread)*(1-Math.exp(-dt*(state==='play'&&fear(now)>dread?9:14)));const d=dread.toFixed(2);if(R.dataset.d!==d){R.dataset.d=d;R.style.setProperty('--dread',d)}
   if(state==='home')watch(now);
   if(!eye)return;

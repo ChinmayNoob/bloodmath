@@ -1,0 +1,62 @@
+namespace bloodmath
+
+pub const INTRO: u32 = 0
+pub const VERSE: u32 = 1
+pub const BUILD: u32 = 2
+pub const DROP: u32 = 3
+pub const BREAK: u32 = 4
+
+/// Parts: kick, snare, hat, bass, tune, organ, and the soft pulse that is always underneath.
+pub const PARTS: u64 = 7
+
+/// How loud each part is in each section, in hundredths of its own full level.
+const MIX: [u8; 35] = [
+    80, 55, 60, 70, 80, 0, 100,
+    100, 70, 75, 90, 85, 60, 60,
+    85, 45, 85, 60, 70, 85, 40,
+    100, 90, 90, 100, 100, 100, 30,
+    0, 0, 35, 0, 100, 100, 55,
+]
+
+/// Each part's own full level, in hundredths.
+const LEVEL: [u8; 7] = [74, 42, 27, 48, 27, 6, 32]
+
+/// The section that follows, decided once every two bars.
+/// `held` counts the phrases spent in `now`; `hits` is how many drums are on the board.
+pub fn next_section(now: u32, held: u32, hits: u32, sweet: bool) -> u32 {
+    if sweet { return DROP }
+    if hits < 4 { return INTRO }
+    if hits < 8 { return VERSE }
+    if now == INTRO { return VERSE }
+    if now == VERSE || now == BREAK { return BUILD }
+    if now == BUILD { return DROP }
+    if held >= 4 { BREAK } else { DROP }
+}
+
+/// The volume of `part` in `section`, 0 to 1.
+pub fn part_level(section: u32, part: u64) -> f32 {
+    MIX[std.num.min(section, 4).to_u64() * PARTS + part].to_f32() * LEVEL[part].to_f32() / 10000.0
+}
+
+test "a steady player hears a whole song: verse, build, drop, break and back" {
+    let now = INTRO
+    let held: u32 = 0
+    let heard: [u32; 5] = [0; 5]
+    for phrase in 0..24u32 {
+        let next = next_section(now, held, std.num.min(phrase * 2, 16), false)
+        held = if next == now { held + 1 } else { 1 }
+        // A drop is always announced by a build, and a build always pays off.
+        if next == DROP && now != DROP { assert now == BUILD }
+        if now == BUILD { assert next == DROP }
+        now = next
+        heard[now.to_u64()] += 1
+    }
+    for i in 0..5u64 { assert heard[i] > 0 }
+}
+
+test "losing the beat always falls back to something quieter" {
+    for now in 0..5u32 {
+        assert next_section(now, 1, 0, false) == INTRO
+        assert next_section(now, 1, 5, false) == VERSE
+    }
+}

@@ -1,4 +1,4 @@
-namespace score
+namespace bloodmath
 
 /// Semitones are counted from A. Each progression is four bars of `root, tone, tone, tone`.
 /// 0 and 2 belong to the ordinary grooves, 1 to the second groove and to the horror, 3 to the key change.

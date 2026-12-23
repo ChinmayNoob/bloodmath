@@ -4,7 +4,7 @@
 
 An arithmetic speed game with something asleep behind it.
 
-Type the answer, get the next question. Every right answer plays one drum over a slow heartbeat, and that keeps the thing asleep. Stop answering, and it wakes.
+Type the answer, get the next question. Every right answer adds a drum to a looping beat, and the beat keeps the thing asleep. Stop answering, and it wakes.
 
 **Play:** https://bloodmath.chinmay.fyi
 
@@ -27,15 +27,16 @@ Your best, today's best and your last twenty runs are kept in your own browser.
 
 ## Sound
 
-Nothing loops. There is a low hum, a heart at 60 beats a minute, and you: + is a kick, × a snare, − a hat and ÷ a bass note, each with the next note of a short tune, played the moment you are right. The eyes and the heart follow your own pace, so thinking is never punished; only stopping is.
++ feeds the kick, × the snare, − the hat and ÷ the bass. Each answer changes that drum's pattern: Euclid's algorithm spreads its hits as evenly as they can be over the bar, so the groove keeps moving, while the first kick and the backbeat never do. As it fills, the song around it moves from verse to build to drop to breakdown, with chords and a tune that is revealed one note per answer. Stop, and the drums fall away until only a heart is left. The eyes follow your own pace, so thinking is never punished; only stopping is.
 
 ## How it works
 
-The game core is written in [Blood](https://github.com/anomalyco/blood) and compiled to WebAssembly: the questions, every instrument, the eyes and the springs that move their lids. The page around it is plain HTML, CSS and JavaScript. Instruments are synthesised on a second thread, so the page never waits for them.
+The game core is written in [Blood](https://github.com/anomalyco/blood) and compiled to WebAssembly: the questions, the song, every instrument, the eyes and the springs that move their lids. The page around it is plain HTML, CSS and JavaScript. Instruments are synthesised on a second thread, so the page never waits for them.
 
 | File | What it does |
 |---|---|
 | `problem.blood` | Questions from a seed |
+| `beat.blood`, `song.blood`, `tune.blood` | Drum patterns, song sections, chords and the hidden tune |
 | `sound.blood` | Every instrument, synthesised |
 | `eye.blood` | The creature's eyes |
 | `web.blood` | What the page can call |

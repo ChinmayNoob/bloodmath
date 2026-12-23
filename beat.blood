@@ -1,0 +1,145 @@
+namespace bloodmath
+
+pub const STEPS: u64 = 8
+pub const CELLS: u64 = 32
+const SLOTS: u64 = 6
+const NONE: u8 = 255
+
+/// Three grooves, four rows each (kick, snare, hat, bass), as the order each row fills.
+/// A row never fills every step, so a full board is still a beat and not a wall.
+const GROOVE: [u8; 72] = [
+    0, 4, 3, 6, 255, 255,   2, 6, 255, 255, 255, 255,   0, 2, 4, 6, 7, 5,   0, 3, 6, 4, 255, 255,
+    0, 5, 3, 7, 255, 255,   4, 7, 255, 255, 255, 255,   2, 6, 0, 4, 3, 7,   0, 5, 2, 7, 255, 255,
+    0, 4, 2, 6, 255, 255,   2, 6, 255, 255, 255, 255,   1, 5, 3, 7, 0, 4,   1, 5, 3, 7, 255, 255,
+]
+
+priv fn slot(groove: u64, row: u64, k: u64) -> u8 { GROOVE[(groove % 3) * 24 + row * SLOTS + k] }
+
+/// Adds the row's next hit, then accents its hits one by one.
+/// Answers the cell, or -1 when the row has nothing left to add.
+pub fn place(mut board: [u8], row: u64, groove: u64) -> i32 {
+    for level in 0..2u8 {
+        for k in 0..SLOTS {
+            let at = slot(groove, row, k)
+            if at == NONE { break }
+            let cell = row * STEPS + at.to_u64()
+            if board[cell] == level {
+                board[cell] = level + 1
+                return cell.to_i32()
+            }
+        }
+    }
+    -1
+}
+
+/// Takes the newest hit off the fullest row. Answers its cell, or -1 when the board is empty.
+pub fn shed(mut board: [u8], groove: u64) -> i32 {
+    let row: u64 = 0
+    let most: u64 = 0
+    for r in 0..4u64 {
+        let n: u64 = 0
+        for k in 0..STEPS { if board[r * STEPS + k] > 0 { n += 1 } }
+        if n > most {
+            most = n
+            row = r
+        }
+    }
+    for k in 0..SLOTS {
+        let at = slot(groove, row, SLOTS - 1 - k)
+        if at != NONE {
+            let cell = row * STEPS + at.to_u64()
+            if board[cell] > 0 {
+                board[cell] = 0
+                return cell.to_i32()
+            }
+        }
+    }
+    -1
+}
+
+pub fn bpm(score: u32) -> f32 { std.f32.min(100.0 + score.to_f32() * 0.9, 152.0) }
+
+test "every groove fills to sixteen hits, accents them, then empties" {
+    for groove in 0..3u64 {
+        let board: [u8; 32] = [0; 32]
+        for row in 0..4u64 { while place(mut board, row, groove) >= 0 {} }
+        let hits: u64 = 0
+        for c in 0..CELLS {
+            assert board[c] == 0 || board[c] == 2
+            if board[c] == 2 { hits += 1 }
+        }
+        assert hits == 16
+        for _ in 0..16u64 { assert shed(mut board, groove) >= 0 }
+        assert shed(mut board, groove) == -1
+    }
+}
+
+test "shedding undoes the last hit placed" {
+    let board: [u8; 32] = [0; 32]
+    let _ = place(mut board, 2, 1)
+    let last = place(mut board, 2, 1)
+    assert shed(mut board, 1) == last
+}
+
+// ---- the living rhythm ----
+
+/// Euclid's rhythm: `k` hits spread over `n` steps as evenly as they can be, then turned by `turn`.
+pub fn euclid(k: u64, n: u64, turn: u64, step: u64) -> bool { k > 0 && ((step + turn) % n * k) % n < k }
+
+/// How loud `row` strikes on sixteenth `step` once it has earned `count` answers, 0 for silence.
+/// The count decides the pattern, so the groove keeps changing as the player answers. A plain beat is there from the start.
+pub fn strike(row: u64, count: u64, step: u64) -> f32 {
+    if row == 0 { return if !euclid(std.num.min(2 + count / 2, 6), 16, 0, step) { 0.0 } else if step == 0 { 0.72 } else { 0.56 } }
+    if row == 1 {
+        // The backbeat never moves; the soft strokes between it do.
+        if count > 0 && step % 8 == 4 { return 0.42 }
+        return if count > 3 && step % 4 != 0 && euclid(std.num.min(count - 1, 7), 16, 3, step) { 0.09 } else { 0.0 }
+    }
+    if row == 2 { return if !euclid(std.num.min(3 + count, 13), 16, 2, step) { 0.0 } else if step % 4 == 2 { 0.24 } else { 0.14 } }
+    if count > 0 && euclid(std.num.min(2 + count / 2, 7), 16, 0, step) { 0.42 } else { 0.0 }
+}
+
+test "Euclid spreads exactly k hits, always starting on the first step" {
+    for k in 1..17u64 {
+        let n: u64 = 0
+        for s in 0..16u64 { if euclid(k, 16, 0, s) { n += 1 } }
+        assert n == k && euclid(k, 16, 0, 0)
+    }
+}
+
+test "the first beat of a bar always has a kick, the backbeat never moves, and no row ever becomes a wall" {
+    for count in 0..80u64 {
+        assert strike(0, count, 0) == 0.72
+        for row in 0..4u64 {
+            let n: u64 = 0
+            for s in 0..16u64 { if strike(row, count, s) > 0.0 { n += 1 } }
+            assert n <= 13
+        }
+        let loud: u64 = 0
+        for s in 0..16u64 { if strike(1, count, s) > 0.2 {
+            loud += 1
+            assert s == 4 || s == 12
+        } }
+        assert loud == (if count > 0 { 2 } else { 0 })
+    }
+}
+
+test "answers never thin a row out" {
+    for row in 0..4u64 {
+        let was: u64 = 0
+        for count in 0..40u64 {
+            let n: u64 = 0
+            for s in 0..16u64 { if strike(row, count, s) > 0.0 { n += 1 } }
+            assert n >= was
+            was = n
+        }
+    }
+}
+
+test "no step ever stacks up past a safe level" {
+    for step in 0..16u64 {
+        let sum = part_level(DROP, 4) + part_level(DROP, 5) * 3.0
+        for row in 0..4u64 { sum += strike(row, 60, step) }
+        assert sum < 2.4
+    }
+}

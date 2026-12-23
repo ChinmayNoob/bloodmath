@@ -21,3 +21,35 @@ pub fn eyes(mut px: [u8], w: u32, h: u32, open: f32, anger: f32, look_x: f32, lo
 
 @export("bloodmath_voice")
 pub fn voice(mut out: [f32], kind: u32) { bloodmath.voice(mut out, kind) }
+
+@export("bloodmath_place")
+pub fn place(mut board: [u8], row: u32, groove: u32) -> i32 { bloodmath.place(mut board, row.to_u64(), groove.to_u64()) }
+
+@export("bloodmath_shed")
+pub fn shed(mut board: [u8], groove: u32) -> i32 { bloodmath.shed(mut board, groove.to_u64()) }
+
+@export("bloodmath_bpm")
+pub fn bpm(score: u32) -> f32 { bloodmath.bpm(score) }
+
+/// The bass note of `bar`, in semitones from A.
+@export("bloodmath_root")
+pub fn root(progression: u32, bar: u32) -> i32 { bloodmath.root(progression.to_u64(), bar.to_u64()) }
+
+@export("bloodmath_chord")
+pub fn chord(progression: u32, bar: u32, k: u32) -> i32 { bloodmath.chord(progression.to_u64(), bar.to_u64(), k.to_u64()) }
+
+/// The tune's note on a sixteenth, or -99 for a rest.
+@export("bloodmath_tune")
+pub fn tune(progression: u32, bar: u32, step: u32, shown: u32) -> i32 {
+    bloodmath.tune(progression.to_u64(), bar.to_u64(), step.to_u64(), shown.to_u64())
+}
+
+@export("bloodmath_section")
+pub fn section(now: u32, held: u32, hits: u32, sweet: u32) -> u32 { bloodmath.next_section(now, held, hits, sweet != 0) }
+
+@export("bloodmath_level")
+pub fn level(section: u32, part: u32) -> f32 { bloodmath.part_level(section, part.to_u64()) }
+
+/// How loud a drum row strikes on a sixteenth once it has earned `count` answers.
+@export("bloodmath_strike")
+pub fn strike(row: u32, count: u32, step: u32) -> f32 { bloodmath.strike(row.to_u64(), count.to_u64(), step.to_u64()) }
