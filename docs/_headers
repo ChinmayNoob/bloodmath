@@ -9,6 +9,8 @@
   Cache-Control: public, max-age=86400
 /*.svg
   Cache-Control: public, max-age=86400
+/*.woff2
+  Cache-Control: public, max-age=31536000, immutable
 /favicon.ico
   Cache-Control: public, max-age=86400
 /trailer.mp4

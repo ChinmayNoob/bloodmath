@@ -2,7 +2,7 @@
 # The score, on the game's own instruments, to ../out/score.wav
 set -eu
 cd "$(dirname "$0")"; FF=${FF:-ffmpeg}; mkdir -p ../out
-for f in sound tune; do sed 's/^namespace bloodmath/namespace score/' ../../$f.blood > $f.blood; done
+sed "s/^namespace bloodmath/namespace score/" ../../sound.blood > sound.blood
 for n in slam thud thud-2 tick tick-2 latch swell; do "$FF" -nostdin -v error -y -i sfx/$n.wav -ac 1 -ar 48000 -f f32le $n.f32; done
 blood build score.main -o score.bin; ./score.bin
 R="-f f32le -ar 48000 -ac 2"

@@ -1,7 +1,7 @@
 {
   "name": "Bloodmath",
   "short_name": "Bloodmath",
-  "description": "A mental math speed game. Every right answer adds a drum. Stop, and it wakes.",
+  "description": "A mental math speed game. Every right answer plays a drum. Stop, and it wakes.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

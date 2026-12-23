@@ -37,7 +37,6 @@ async function part(request, env) {
 }
 
 const clean = s => String(s ?? '').replace(/[^\p{L}\p{N} _.'-]/gu, '').trim().slice(0, 16) || 'Player';
-const whole = (v, top) => Number.isInteger(v) && v >= 0 ? Math.min(v, top) : 0;
 
 export class Arena extends DurableObject {
   constructor(ctx, env) {
@@ -74,7 +73,7 @@ export class Arena extends DurableObject {
     if (typeof raw !== 'string' || raw.length > 400 || p.burst > 60) return ws.close(1008, 'too much');
     let m; try { m = JSON.parse(raw); } catch { m = null; }
     if (m && typeof m === 'object') {
-      if (m.t === 'seek') { this.leave(ws, p); p.st = 'seek'; p.nick = clean(m.nick); p.since = now; this.set(ws, p); this.pair(); this.count(); return; }
+      if (m.t === 'seek') { this.leave(ws, p); p.st = 'seek'; p.nick = clean(m.nick); p.code = /^[a-z0-9]{4,12}$/.test(m.code) ? m.code : ''; p.since = now; this.set(ws, p); this.pair(); this.count(); return; }
       if (m.t === 'idle') { this.leave(ws, p); p.st = 'idle'; this.set(ws, p); this.count(); return; }
       if (m.t === 'ready' && p.duel && !p.duel.start) { p.duel.ready = true; this.set(ws, p); this.begin(ws, p); return; }
       if (m.t === 'play' && p.duel?.start) { this.play(ws, p, m, now); return; }
@@ -83,14 +82,18 @@ export class Arena extends DurableObject {
     this.set(ws, p);
   }
 
-  /** Longest waiting first. Both must say they are ready, so nobody is matched with a dead tab. */
+  /** Longest waiting first, and friends who share a link's code only with each other. Both must say they are ready, so nobody is matched with a dead tab. */
   pair() {
     const line = this.sockets().map(ws => ({ ws, p: this.get(ws) })).filter(x => x.p?.st === 'seek').sort((a, b) => a.p.since - b.p.since);
-    while (line.length > 1) {
-      const two = [line.shift(), line.shift()], id = crypto.randomUUID(), seed = crypto.getRandomValues(new Uint32Array(1))[0];
+    const seats = new Map();
+    for (const x of line) {
+      const code = x.p.code ?? '', first = seats.get(code);
+      if (!first) { seats.set(code, x); continue; }
+      seats.delete(code);
+      const two = [first, x], id = crypto.randomUUID(), seed = crypto.getRandomValues(new Uint32Array(1))[0];
       for (const x of two) {
         x.p.st = 'duel';
-        x.p.duel = { id, seed, start: 0, ready: false, i: 0, last: null, s: 0, hits: 0, b: 0, done: false };
+        x.p.duel = { id, seed, start: 0, ready: false, i: 0, last: null, s: 0, done: false };
         this.set(x.ws, x.p); this.tell(x.ws, { t: 'match', id });
       }
       setTimeout(() => this.expire(id), READY);
@@ -123,11 +126,9 @@ export class Arena extends DurableObject {
       if (m.i === d.i && m.v === q[3]) { d.s++; d.i++; d.last = q; }
       else this.tell(ws, { t: 'wrong', i: d.i, s: d.s });
     }
-    d.b = whole(m.b, 2 ** 32 - 1);
-    d.hits = Math.min(whole(m.h, 200), Math.floor(d.s / 5));
     this.set(ws, p);
     const o = this.other(ws, p);
-    if (o) this.tell(o, { t: 'them', s: d.s, h: d.hits, b: d.b });
+    if (o) this.tell(o, { t: 'them', s: d.s });
   }
   settle(id, force) {
     const both = this.sockets().map(ws => ({ ws, p: this.get(ws) })).filter(x => x.p?.duel?.id === id);
@@ -150,8 +151,8 @@ export class Arena extends DurableObject {
   count() {
     this.countTimer ??= setTimeout(() => {
       this.countTimer = null;
-      const all = this.sockets(), waiting = all.filter(w => this.get(w)?.st === 'seek').length;
-      for (const ws of all) this.tell(ws, { t: 'count', here: all.length, waiting: waiting - (this.get(ws)?.st === 'seek' ? 1 : 0) });
+      const all = this.sockets(), open = w => this.get(w)?.st === 'seek' && !this.get(w).code, waiting = all.filter(open).length;
+      for (const ws of all) this.tell(ws, { t: 'count', here: all.length, waiting: waiting - (open(ws) ? 1 : 0) });
     }, 250);
   }
 }
