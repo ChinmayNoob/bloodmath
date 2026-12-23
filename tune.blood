@@ -1,0 +1,65 @@
+namespace bloodmath
+
+/// Semitones are counted from A. Each progression is four bars of `root, tone, tone, tone`.
+/// 0 and 2 belong to the ordinary grooves, 1 to the second groove and to the horror, 3 to the key change.
+const CHORDS: [i32; 64] = [
+    0, 0, 3, 7,     -4, -4, 0, 3,   5, 0, 5, 8,     -5, -5, -1, 2,
+    0, 0, 3, 7,     1, 1, 5, 8,     0, 0, 3, 7,     -4, -4, 0, 6,
+    0, 0, 3, 7,     3, -2, 3, 7,    -2, -2, 2, 5,   -4, -4, 0, 3,
+    3, -2, 3, 7,    -2, -2, 2, 5,   0, 0, 3, 7,     -4, -4, 0, 3,
+]
+
+/// The tune, as chord tones on sixteenth notes: two bars, called and answered. 255 is a rest.
+/// Tones 3 to 5 are the chord again an octave up.
+const TUNE: [u8; 32] = [
+    3, 255, 255, 2,   255, 255, 4, 255,   3, 255, 255, 1,   255, 255, 2, 255,
+    5, 255, 255, 4,   255, 255, 3, 255,   4, 255, 3, 255,   2, 255, 1, 255,
+]
+
+/// The order the tune's notes are revealed: its skeleton first, its ornaments last.
+const REVEAL: [u8; 13] = [0, 16, 8, 24, 6, 22, 14, 3, 19, 30, 11, 26, 28]
+
+pub const REST: i32 = -99
+
+priv fn at(progression: u64, bar: u64, k: u64) -> i32 { CHORDS[(progression % 4) * 16 + (bar % 4) * 4 + k] }
+
+/// The bass note under `bar`.
+pub fn root(progression: u64, bar: u64) -> i32 { at(progression, bar, 0) }
+
+/// Chord tone `k` of `bar`, climbing an octave every three.
+pub fn chord(progression: u64, bar: u64, k: u64) -> i32 { at(progression, bar, 1 + k % 3) + (k / 3).to_i32() * 12 }
+
+/// The tune's note on sixteenth `step` of `bar` once `shown` notes are revealed, or `REST`.
+pub fn tune(progression: u64, bar: u64, step: u64, shown: u64) -> i32 {
+    let slot = (bar % 2) * 16 + step % 16
+    if TUNE[slot] == 255 { return REST }
+    for i in 0..std.num.min(shown, 13) {
+        if REVEAL[i].to_u64() == slot { return chord(progression, bar, TUNE[slot].to_u64()) }
+    }
+    REST
+}
+
+test "each answer reveals exactly one more note, until the whole tune plays" {
+    for shown in 0..20u64 {
+        let notes: u64 = 0
+        for bar in 0..2u64 {
+            for step in 0..16u64 { if tune(0, bar, step, shown) != REST { notes += 1 } }
+        }
+        assert notes == std.num.min(shown, 13)
+    }
+}
+
+test "every note of every progression stays in the dark A minor palette" {
+    // A minor, plus the leading note G#, and the flat second and tritone the horror borrows.
+    for p in 0..4u64 {
+        for bar in 0..4u64 {
+            for k in 0..6u64 {
+                let n = ((chord(p, bar, k) + 24) % 12).to_u64()
+                let home = n == 0 || n == 2 || n == 3 || n == 5 || n == 7 || n == 8 || n == 10
+                assert home || n == 11 || (p == 1 && (n == 1 || n == 6))
+            }
+            let bass = root(p, bar)
+            assert (chord(p, bar, 0) - bass) % 12 == 0 || (chord(p, bar, 1) - bass) % 12 == 0
+        }
+    }
+}

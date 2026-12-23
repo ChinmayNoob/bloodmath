@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bloodmath</title>
+<meta name="claude:search" content="Bloodmath is an arithmetic speed game, like Zetamac crossed with a drum machine and a horror story. You type answers against the clock, every right answer adds a drum to a looping beat, and the beat keeps a huge eye asleep. Play solo, race a computer rival or your own best run, or duel another person live. It is black and crimson, with dithered shapes, choirs and an organ.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sometype+Mono:wght@400;600&display=swap">
+<style>
+@font-face{font-family:Anton;src:url(data:font/woff2;base64,__ANTON__) format("woff2")}
+:root{color-scheme:dark;--dread:0;--bg:#0a0a0a;--lift:#150c0e;--panel:#100d0d;--key:#191415;--ink:#f2f2f2;--soft:#a8a2a2;--line:#312a2b;--red:#dc1f3a;--hot:#f4475f;--on:#fff;--tap:max(40px,2.75rem)}
+body[data-mood="1"]{--bg:#2a1626;--lift:#3a1d33;--panel:#32192c;--key:#40223a;--ink:#fff3ec;--soft:#e2bfd2;--line:#6b4260;--red:#ff93ae;--hot:#ffb3c6;--on:#2a1626}
+body[data-mood="2"]{--bg:#0b0304;--lift:#1f060b;--panel:#120507;--key:#1d090d;--soft:#b98f94;--line:#4b1a26}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{height:100%;overflow:hidden;background:#0a0a0a}
+/* One screen, always: the body is the screen, and fit() gives the flexible parts whatever is left. */
+body{position:fixed;inset:0;margin:0;overflow:hidden;display:grid;gap:.75rem;padding:.75rem max(1rem,env(safe-area-inset-right,0px)) max(.9rem,env(safe-area-inset-bottom,0px)) max(1rem,env(safe-area-inset-left,0px));background:radial-gradient(110% 75% at 50% 0,var(--lift),var(--bg) 70%);color:var(--ink);font:1rem/1.45 "Sometype Mono",ui-monospace,Menlo,Consolas,monospace;-webkit-tap-highlight-color:transparent}
+#stage,#home,#over{display:contents}
+header{grid-area:head}.hero{grid-area:hero}.menu{grid-area:menu}#play{grid-area:stage}.end{grid-area:end}#stats{grid-area:stats}#board{grid-area:board}#pad{grid-area:pad}
+/* upright */
+body[data-shape=tall]{grid-template:"head" auto "hero" minmax(0,1fr) "menu" auto "board" auto/minmax(0,1fr)}
+body[data-shape=tall][data-state=play]{grid-template:"head" auto "stage" minmax(0,1fr) "board" auto "pad" auto/minmax(0,1fr)}
+body[data-shape=tall][data-state=over]{grid-template:"head" auto "end" minmax(0,1fr) "stats" auto "board" auto/minmax(0,1fr);gap:1rem}
+/* wide */
+body[data-shape=wide]{padding-inline:max(2.5vw,calc(50vw - 46rem),env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));column-gap:3.5vw;grid-template:"head head" auto "hero menu" minmax(0,1fr) "hero board" auto/minmax(0,1fr) min(29rem,54vw)}
+body[data-shape=wide][data-state=over]{grid-template:"head head" auto "end stats" minmax(0,1fr) "end board" auto/minmax(0,1fr) minmax(0,1fr)}
+body[data-shape=wide][data-state=play]{grid-template:"head" auto "stage" minmax(0,1fr) "board" auto/minmax(0,1fr)}
+body[data-side][data-state=play]{grid-template:"head head" auto "stage pad" minmax(0,1fr) "board pad" auto/minmax(0,1fr) minmax(11rem,37%);column-gap:1.5rem}
+#veil{position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:var(--dread);background:radial-gradient(ellipse at 50% 38%,transparent 30%,#4a0613 120%)}
+header,#board,#versus{opacity:calc(1 - .5*var(--dread))}
+header{display:flex;align-items:center;gap:1rem;min-height:var(--tap)}body[data-shape=tall] header{gap:.7rem}body[data-shape=tall] #logo svg{width:5.6rem}body[data-shape=tall] #quit{padding:0 .8rem}header>*{white-space:nowrap;flex:none}
+#logo{margin-right:auto}#logo svg{display:block;width:6.4rem}
+#clock,#score{display:grid;justify-items:center;font-size:.8rem;line-height:1.05;color:var(--soft)}#clock b,#score b{font:1.6rem/1.1 Anton,Impact,sans-serif;color:var(--ink);min-width:2.1em;text-align:center;font-variant-numeric:tabular-nums}#clock.low b{color:var(--hot)}
+button,input{font:inherit;color:inherit}
+button{min-height:var(--tap);padding:0 1.1rem;border:1px solid var(--line);border-radius:.5rem;background:var(--key);cursor:pointer;transition:background-color .15s,border-color .15s,transform .08s}
+button:active{transform:translateY(1px) scale(.985)}
+:focus-visible{outline:2px solid var(--hot);outline-offset:3px}
+#mute{width:var(--tap);padding:0;display:grid;place-items:center}#mute svg{width:1.35rem;height:1.35rem;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#mute[aria-pressed=true] .wave,#mute[aria-pressed=false] .off{display:none}
+body[data-state=home] #mute{margin-left:auto}body[data-state=play] claude-share{display:none}
+#vol{appearance:none;-webkit-appearance:none;width:6.5rem;height:var(--tap);margin:0;background:none;cursor:pointer}
+#vol::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--red) var(--v,70%),var(--line) 0)}#vol::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--red) var(--v,70%),var(--line) 0)}
+#vol::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;background:var(--ink)}#vol::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:var(--ink)}
+body[data-shape=tall][data-state=play] #vol,body[data-side][data-state=play] #vol{display:none}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+p{margin:0}.soft{color:var(--soft)}
+/* home */
+.hero{container-type:size;display:grid;align-content:center;justify-items:center;text-align:center;gap:1.1rem}
+.hero p{max-width:min(34rem,100%);text-wrap:balance}
+h1{position:relative;margin:0;width:min(100cqw,(100cqh - 6.6rem)*1.839);line-height:0}h1 svg{position:relative;width:100%;overflow:visible;will-change:transform}h1 svg.balls{position:absolute;inset:0}
+body[data-shape=wide] .hero p{font-size:1.1rem}
+@container (max-width:15rem) or (max-height:11rem){.hero p{display:none}h1{width:min(100cqw,100cqh*1.839)}}
+.menu{display:grid;align-content:center;gap:.8rem;width:100%;max-width:34rem;justify-self:center}
+fieldset{border:0;margin:0;padding:0}
+.seg{display:flex;border:1px solid var(--line);border-radius:.5rem;background:var(--panel);overflow:hidden}
+.pick{position:relative;flex:1 1 auto;cursor:pointer}.pick+.pick{border-left:1px solid var(--line)}
+.pick input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.pick span{display:grid;place-items:center;min-height:var(--tap);padding:0 .35rem;color:var(--soft);white-space:nowrap;transition:background-color .15s,color .15s}
+@media(hover:hover){.pick:hover span{color:var(--ink)}button:hover{border-color:var(--soft)}.go:hover{background:var(--hot);border-color:var(--hot)}}
+.pick input:checked+span{color:var(--ink);background:color-mix(in srgb,var(--red) 30%,var(--panel));box-shadow:inset 0 -2px var(--red)}
+.pick input:focus-visible+span{outline:2px solid var(--hot);outline-offset:-3px}.pick input:disabled+span{opacity:.4;cursor:default}
+#modes{border:0;background:none;border-radius:0;border-bottom:1px solid var(--line);overflow:visible}#modes .pick{border:0}#modes .pick span{font-size:1.1rem;font-weight:600}#modes .pick input:checked+span{background:none;box-shadow:inset 0 -3px var(--red)}
+#levels .pick span{font-size:.86rem}#opset .pick span{font-size:1.25rem}
+.set{display:grid;gap:.7rem;align-content:center;min-height:calc(2*var(--tap) + 3rem)}
+.pair{display:flex;gap:.7rem}.pair>#lens{flex:1 1 0}.pair>#opset{flex:1.3 1 0}#opset .pick{min-width:40px}
+#pace,#lobby{text-align:center;font-size:.92rem;min-height:1.4em;text-wrap:balance}
+#online label{display:flex;align-items:center;gap:.8rem;white-space:nowrap}#nick{flex:1;height:var(--tap);padding:0 .8rem;background:var(--panel);border:1px solid var(--line);border-radius:.5rem;font-size:max(1rem,16px)}
+.go{background:var(--red);border-color:var(--red);color:var(--on);font:1.35rem/1 Anton,Impact,sans-serif;letter-spacing:.02em}
+#start{min-height:max(44px,3.3rem);width:100%}#start:disabled{opacity:.45;cursor:default}
+/* play */
+#play{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;text-align:center}
+#versus{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:.3rem 1rem;width:100%;max-width:42rem}
+#versus>span{display:flex;align-items:center;gap:.6rem}#versus b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#them{justify-content:flex-end}
+#rb{width:2.8rem;height:1.4rem;flex:none;image-rendering:pixelated}#lead{font:1.7rem/1.1 Anton,Impact,sans-serif;font-variant-numeric:tabular-nums}
+#tug{grid-column:1/-1;height:.4rem;border-radius:.2rem;overflow:hidden;background:var(--ink)}#tug i{display:block;height:100%;width:50%;background:var(--red);transition:width .25s cubic-bezier(.22,1,.36,1)}
+#eye{image-rendering:pixelated;pointer-events:none;flex:none}
+#sum{display:flex;align-items:baseline;justify-content:center;gap:.22em;font:var(--sum,3rem)/1.08 Anton,Impact,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;padding-bottom:.08em}
+#sum.count>:not(label){display:none}
+#ans{width:2.3em;padding:0 .06em;border:0;border-bottom:max(3px,.035em) solid var(--red);border-radius:0;background:none;outline:none;caret-color:var(--red)}
+#sum.bad{animation:shake .13s linear 2}#sum.bad #ans{color:var(--hot);border-color:var(--hot);border-bottom-style:dashed}
+@keyframes shake{25%{translate:-6px}75%{translate:6px}}
+.ghost{position:absolute;z-index:3;pointer-events:none;color:var(--red);font-family:Anton,Impact,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.1}
+.bead{position:absolute;z-index:3;width:12px;height:12px;pointer-events:none;background:var(--red);box-shadow:0 -4px 0 -2px var(--red),-3px 3px 0 -1px var(--hot)}
+#say{height:1.5rem;line-height:1.5rem;max-width:100%;color:var(--hot);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pad{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem;width:100%;max-width:34rem;justify-self:center;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#pad button{min-height:max(40px,3.1rem);padding:0;font:1.5rem/1 Anton,Impact,sans-serif}#pad button:active{background:var(--red);border-color:var(--red);color:var(--on)}#pad svg{width:1.6rem;height:1.6rem;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}#pad .alt{color:var(--soft)}
+body[data-side] #pad{grid-auto-rows:minmax(40px,1fr);max-height:26rem;align-self:center;height:100%}body[data-side] #pad button{min-height:0}
+/* end */
+.end{display:grid;align-content:center;justify-items:center;text-align:center;gap:.8rem}
+h2{margin:0;font:3.2rem/1.05 Anton,Impact,sans-serif;text-wrap:balance}body[data-shape=wide]:not([data-side]) h2{font-size:5rem}
+.row{display:flex;gap:.7rem;justify-content:center;margin-top:.4rem}.row button{white-space:nowrap}
+#stats{display:grid;grid-template-columns:1fr 1fr;gap:0 1.6rem;width:100%;max-width:38rem;justify-self:center;align-content:center;font-size:.92rem}
+#stats p{padding-bottom:.35rem;color:var(--soft)}#stats div{display:grid;grid-template-columns:5.2em 1fr auto;gap:.6rem;align-items:center;padding:.3rem 0;border-top:1px solid var(--line)}#stats div b{height:.45rem;border-radius:.2rem;background:var(--red)}#stats em{font-style:normal;font-variant-numeric:tabular-nums;white-space:nowrap}#stats span{white-space:nowrap}#stats .slow{grid-template-columns:1fr auto}
+body[data-shape=tall] #stats{gap:0 1.2rem}body[data-shape=tall] #stats div:not(.slow){grid-template-columns:1fr auto}body[data-shape=tall] #stats div b{display:none}
+/* the drum machine */
+#board{display:grid;grid-template-columns:auto auto;gap:0 .8rem;width:fit-content;justify-self:center;align-self:end;padding:.45rem .8rem .55rem;border:1px solid var(--line);border-radius:.6rem;background:var(--panel)}
+body[data-bare] #board{display:none}body[data-tight] #nums,body[data-tight] #foot,body[data-tight] #board>span:first-child{display:none}body[data-tight] #board{padding:.3rem .7rem}
+#nums{display:grid;grid-template-columns:repeat(8,1fr);text-align:center;font-size:.78rem;line-height:1.25rem;color:var(--soft)}#nums i{font-style:normal}#nums i.on{color:var(--hot);font-weight:600}
+#names{display:grid;grid-template-rows:repeat(4,1fr)}
+#names button{white-space:nowrap;min-height:0;padding:0;border:0;border-radius:.2rem;background:none;text-align:left;font-size:.92rem;line-height:1;color:var(--soft);transition:color .5s}#names b{color:var(--ink);font-weight:600;display:inline-block;width:1.4em}
+@media(hover:hover){#names button:hover{color:var(--ink)}}#names .lit,#names .lit b{color:var(--hot);transition:none}#names .lit{font-weight:600}
+#foot{grid-column:1/-1;width:0;min-width:100%;display:flex;justify-content:space-between;gap:1rem;font-size:.85rem;line-height:1.3rem;color:var(--soft);padding-top:.2rem;white-space:nowrap}
+canvas{display:block}#c{image-rendering:pixelated}
+/* motion */
+.menu,.hero p,#play,.end,#stats{animation:in .28s cubic-bezier(.22,1,.36,1) backwards}#stats{animation-delay:.12s}
+@keyframes in{from{opacity:0;transform:translateY(.5rem)}}
+h1 .s1,h1 .s2,h1 .s3{animation:paint .16s .55s cubic-bezier(.5,0,.8,.5) backwards}h1 .s2{animation-delay:.78s}h1 .s3{animation-duration:.42s;animation-delay:1.15s}h1 .s4{animation:hit .12s 1.5s backwards}
+h1 .pool{animation:rise 1.5s .1s cubic-bezier(.3,0,.2,1) backwards}h1 .run{animation:paint 1.6s 1.1s cubic-bezier(.5,0,.3,1) backwards}
+@keyframes hit{from{opacity:0}}@keyframes rise{from{transform:translateY(200px)}}
+@keyframes paint{from{clip-path:inset(-5% -5% 105% -5%)}to{clip-path:inset(-5% -5% -5% -5%)}}
+@media(prefers-reduced-motion:reduce){*,h1 g{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-state="home" data-mood="0">
+<div id="veil"></div>
+<header>
+  <span id="logo" hidden>__SMALL__</span>
+  <span id="score" hidden>score <b>0</b></span>
+  <span id="clock" role="timer" aria-live="off" hidden>time <b>0</b></span>
+  <button id="quit" hidden>Stop</button>
+  <button id="mute" aria-pressed="false" aria-label="Mute sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16 9q2 3 0 6M19 6.500q4 5.500 0 11"/><path class="off" d="M16 9l6 6M22 9l-6 6"/></svg></button>
+  <input id="vol" type="range" min="0" max="100" step="5" aria-label="Volume">
+  <claude-share></claude-share>
+</header>
+<main id="stage">
+  <section id="home">
+    <div class="hero"><h1>__LOGO__</h1>
+    <p>Something sleeps behind the music. Every right answer adds a drum to the beat that keeps it asleep. Stop, and it wakes.</p></div>
+    <div class="menu">
+      <fieldset id="modes" class="seg"><legend class="vh">Opponent</legend></fieldset>
+      <div class="set" id="local">
+        <fieldset id="levels" class="seg"><legend class="vh">Computer player</legend></fieldset>
+        <p id="pace" class="soft" role="status"></p>
+        <div class="pair"><fieldset id="lens" class="seg"><legend class="vh">Length</legend></fieldset><fieldset id="opset" class="seg"><legend class="vh">Operations</legend></fieldset></div>
+      </div>
+      <div class="set" id="online">
+        <label>Your name <input id="nick" maxlength="16" autocomplete="off" spellcheck="false"></label>
+        <p id="lobby" class="soft" role="status"></p>
+      </div>
+      <button class="go" id="start">Start</button>
+    </div>
+  </section>
+  <section id="play" hidden>
+    <div id="versus" hidden><span id="you"><b></b></span><span id="lead"></span><span id="them"><canvas id="rb" width="32" height="16" role="img" aria-label="Their beat"></canvas><b></b></span><div id="tug"><i></i></div></div>
+    <canvas id="eye" aria-hidden="true"></canvas>
+    <div id="sum"><label for="ans" id="q"></label><span>=</span><input id="ans" inputmode="numeric" autocomplete="off" maxlength="5"></div>
+    <p id="say" role="status"></p><p id="read" class="vh" aria-live="assertive"></p>
+  </section>
+  <section id="over" hidden>
+    <div class="end"><h2 id="result"></h2><p id="detail" class="soft"></p>
+    <div class="row"><button class="go" id="again">Play again</button><button id="back">Change game</button></div></div>
+    <div id="stats"></div>
+  </section>
+</main>
+<div id="board"><span></span><div id="nums" aria-hidden="true"></div><div id="names"></div><canvas id="c" width="320" height="136" role="img" aria-label="Your beat: an eight-step drum machine that fills as you answer"></canvas><div id="foot"><span id="cap"></span><span id="tempo" style="white-space:nowrap;flex:none"></span></div></div>
+<div id="pad" hidden></div>
+<script>
+(async()=>{
+const $=i=>document.getElementById(i),B=document.body,R=document.documentElement,calm=matchMedia('(prefers-reduced-motion:reduce)').matches,touch=matchMedia('(pointer:coarse)').matches;
+const e=(await WebAssembly.instantiate(Uint8Array.from(atob('__WASM__'),c=>c.charCodeAt(0)),{})).instance.exports;
+e.__wasm_call_ctors?.();
+const put$=(el,t)=>{if(el.textContent!==String(t))el.textContent=t},clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),pc=()=>performance.now();
+
+// ---- memory shared with the Blood core ----
+const mem=n=>e.blood_alloc(n,16)>>>0,at=(T,p,n)=>new T(e.memory.buffer,p,n);
+const N=32,W=320,H=136,PX=W*H*4,EW=640,EH=260,pBoard=mem(N),pRival=mem(N),pSpring=mem(N*8),pMark=mem(N*4),pLid=mem(8),pPx=mem(PX),pEye=mem(EW*EH*4),pQ=mem(16);
+for(const[p,n]of[[pBoard,N],[pRival,N],[pSpring,N*8],[pMark,N*4],[pLid,8]])at(Uint8Array,p,n).fill(0);
+const board=()=>at(Uint8Array,pBoard,N),spring=()=>at(Float32Array,pSpring,N*2);
+let groove=0;const change=Array.from({length:N},()=>({t:-1e9,up:false}));
+const place=r=>e.bloodmath_place(pBoard,N,r,groove),shed=()=>e.bloodmath_shed(pBoard,N,groove),hits=()=>board().reduce((n,x)=>n+(x>0),0);
+const deal=(seed,i,ops)=>{e.bloodmath_problem(seed,i,ops,pQ,4);return[...at(Int32Array,pQ,4)]},redeal=()=>at(Int32Array,pQ,4).fill(0);
+const SIGN=['+','×','−','÷'],DRUM=['kick','snare','hat','bass'],LONG=['a kick drum','a snare','a hi-hat','a bass note'],OPS=['Addition','Multiplication','Subtraction','Division'],text=q=>`${q[0]} ${SIGN[q[1]]} ${q[2]}`;
+
+// ---- saved choices ----
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const set=Object.assign({mode:'solo',len:120,ops:15,level:1,mute:false,vol:70,nick:''},load('bloodmath.set',load('carry.set',{}))),best=load('bloodmath.best',load('carry.best',{})),bestKey=(len,ops)=>len+'.'+ops;
+
+// ---- sound: every sample is synthesised by the Blood core, in idle moments after load ----
+const KICK=0,SNARE=1,HAT=2,BASS=3,BELL=4,HALL=5,ORGAN=6,GROAN=7,HEART=8,HORN=9,DARK=10,BRIGHT=11,BREATH=12,THUD=13,ROOM=14,BOX=15,RATE=48000;
+const SECS=[.6,.4,.3,.8,2.6,3.2,4,.9,.7,2.8,4,4,1.4,.15,4,2.2],pcm=[],bufs=[];
+function render(k){if(pcm[k])return pcm[k];const n=Math.round(RATE*SECS[k]),p=mem(n*4);e.bloodmath_voice(p,n,k);pcm[k]=at(Float32Array,p,n).slice();e.blood_free(p,n*4);return pcm[k]}
+const todo=[0,1,2,3,15,6,4,12,13,8,7,5,14,9,10,11];(function next(){const k=todo.shift();if(k==null)return;render(k);setTimeout(next,30)})();
+const loud01=()=>set.mute?0:.95*(set.vol/100)**1.6;
+let ac,out,music,pads,echo,dull,hall,loops={};
+const buf=k=>bufs[k]??=(()=>{const d=render(k),b=ac.createBuffer(1,d.length,RATE);b.copyToChannel(d,0);return b})();
+function wake(){
+  if(ac){if(ac.state!=='running')ac.resume();return}
+  try{ac=new(window.AudioContext||webkitAudioContext)({latencyHint:'interactive'})}catch{return}
+  const lim=ac.createDynamicsCompressor();lim.threshold.value=-14;lim.knee.value=8;lim.ratio.value=10;lim.attack.value=.002;lim.release.value=.12;
+  out=ac.createGain();out.gain.value=loud01();const low=ac.createBiquadFilter(),air=ac.createBiquadFilter();low.type='lowshelf';low.frequency.value=120;low.gain.value=-5;air.type='peaking';air.frequency.value=4200;air.Q.value=.7;air.gain.value=-5;
+  // The last stage can never pass this ceiling, whatever stacks up before it.
+  const top=ac.createWaveShaper(),curve=new Float32Array(1025);for(let i=0;i<1025;i++){const x=i/512-1;curve[i]=Math.tanh(x*1.25)*.82}top.curve=curve;top.oversample='2x';
+  out.connect(low).connect(air).connect(lim).connect(top).connect(ac.destination);
+  dull=ac.createBiquadFilter();dull.type='lowpass';dull.frequency.value=19000;dull.connect(out);music=ac.createGain();music.connect(dull);
+  const ir=ac.createConvolver();ir.buffer=buf(HALL);hall=ac.createGain();hall.gain.value=.8;hall.connect(ir).connect(out);
+  // Tuned parts duck under every kick, and the tune leaves an echo three sixteenths behind itself.
+  pads=ac.createGain();pads.connect(music);echo=ac.createDelay(1);const back=ac.createGain(),wet=ac.createGain();back.gain.value=.38;wet.gain.value=.34;echo.connect(back).connect(echo);echo.connect(wet).connect(pads);
+}
+function hit(kind,when,vol,semi=0,send=0,bus=out){
+  if(!ac||ac.state!=='running')return;
+  const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf(kind);s.playbackRate.value=2**(semi/12);g.gain.value=vol;s.connect(g).connect(bus);
+  if(send){const w=ac.createGain();w.gain.value=send;g.connect(w).connect(hall)}
+  s.start(Math.max(ac.currentTime,when));
+}
+// A held note: loops the organ pipe for `long` seconds with a soft start and end.
+function hold(when,long,semi,vol){
+  if(!ac||ac.state!=='running'||!pcm[ORGAN]||vol<.004)return;
+  const s=ac.createBufferSource(),g=ac.createGain(),w=ac.createGain(),t=Math.max(ac.currentTime,when);s.buffer=buf(ORGAN);s.loop=true;s.playbackRate.value=2**(semi/12);w.gain.value=.35;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.05);g.gain.setValueAtTime(vol,t+long-.06);g.gain.linearRampToValueAtTime(0,t+long+.05);
+  s.connect(g).connect(pads);g.connect(w).connect(hall);s.start(t);s.stop(t+long+.1);
+}
+function pluck(when,semi,vol){if(!ac||ac.state!=='running')return;hit(BOX,when,vol,semi,.22,pads);const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf(BOX);s.playbackRate.value=2**(semi/12);g.gain.value=vol;s.connect(g).connect(echo);s.start(Math.max(ac.currentTime,when))}
+function duck(when,deep){const g=pads.gain;g.setValueAtTime(1-deep,when);g.linearRampToValueAtTime(1,when+.24)}
+function loop(k,vol,rate=1,send=.3){
+  if(!ac||!pcm[k])return;
+  const l=loops[k]??=(()=>{const s=ac.createBufferSource(),g=ac.createGain(),w=ac.createGain();s.buffer=buf(k);s.loop=true;g.gain.value=0;w.gain.value=send;s.connect(g).connect(dull);g.connect(w).connect(hall);s.start();return{s,g}})();
+  l.g.gain.setTargetAtTime(vol,ac.currentTime,.35);l.s.playbackRate.setTargetAtTime(rate,ac.currentTime,.4);
+}
+// The room, the organ and the choirs follow the game: more beat brings the organ, more dread the voices.
+function mix(){
+  if(!ac)return;
+  const live=state==='play'||state==='count';
+  loop(ROOM,state==='home'?.2:state==='over'?.02:.03+.37*dread);
+  loop(DARK,live?.24*dread+(mood===2?.2:0):state==='home'?.035:0);
+  loop(BRIGHT,live&&mood===1?.09:0);
+  dull.frequency.setTargetAtTime(19000*Math.pow(.016,dread),ac.currentTime,.12);
+}
+const VOL=[.7,.42,.36,.5],SEND=[.03,.3,.06,0],WALK=[0,0,0,12,0,0,7,12];
+// Which four bars of harmony are playing: one per groove, a sweet one for the key change, a wrong one after it.
+const harmony=()=>mood===1?3:mood===2?1:groove%3,full=()=>board().reduce((a,x)=>a+x,0);
+
+// ---- the game ----
+let state='home',mood=0,moodSteps=0,calmed=0,dread=0,flare=0,G=null,step=0,sayTimer;
+const show=s=>{state=s;const live=s==='play'||s==='count';B.dataset.state=live?'play':s;$('home').hidden=s!=='home';$('play').hidden=!live;$('over').hidden=s!=='over';
+  $('logo').hidden=s==='home';$('clock').hidden=$('quit').hidden=!live;$('score').hidden=!live||!!G?.rival;$('pad').hidden=!live||!touch;$('sum').classList.toggle('count',s==='count');
+  put$($('cap'),s==='home'?'Tap a sign to hear it.':s==='over'?'The beat you built':'Your beat');fit()};
+const setMood=m=>{if(m!==mood){mood=m;B.dataset.mood=m;moodSteps=calmed=0}};
+function say(t,ms=1800){clearTimeout(sayTimer);put$($('say'),t);if(t&&ms)sayTimer=setTimeout(()=>put$($('say'),''),ms)}
+function drop(cell,delay=0){if(cell>=0)change[cell]={t:pc()+delay,up:false};return cell}
+function clear(fall){let c,k=0;while((c=shed())>=0)drop(c,fall?40*k++:-1e6)}
+const lit=[];function light(row){const b=$('names').children[row];b.classList.add('lit');clearTimeout(lit[row]);lit[row]=setTimeout(()=>b.classList.remove('lit'),420)}
+function begin({len,ops,seed,rival=null,count=1}){
+  groove=0;clear();redeal();setMood(0);flare=0;tick=0;bar=-1;section=held=0;due=[];if(ac){music.gain.cancelScheduledValues(0);music.gain.setValueAtTime(1,ac.currentTime)}at(Float32Array,pLid,2).fill(0);
+  const now=pc();
+  G={len,ops,seed,rival,i:0,score:0,streak:0,sent:0,log:[],taught:0,peak:{n:0},goAt:now+count*1000,end:now+(count+len)*1000,told:99};
+  $('versus').hidden=!rival;if(rival){put$($('you').lastChild,'You');put$($('them').lastElementChild,rival.name)}
+  $('ans').value='';$('sum').classList.remove('bad');say('');show('count');$('ans').focus({preventScroll:true});
+  hit(BREATH,0,.2,0,.5);meters(now);
+}
+function ask(now){G.q=deal(G.seed,G.i++,G.ops);G.askedAt=G.quietAt=now;G.fear=0;put$($('q'),text(G.q));put$($('read'),`${G.q[0]} ${['plus','times','minus','divided by'][G.q[1]]} ${G.q[2]}`);$('ans').value='';$('sum').classList.remove('bad')}
+function fly(row,cell){
+  if(calm)return;
+  const s=$('sum').getBoundingClientRect(),c=$('c').getBoundingClientRect(),y0=scrollY,x0=scrollX;
+  const g=document.createElement('span');g.className='ghost';g.textContent=`${text(G.q)} = ${G.q[3]}`;g.style.cssText=`left:${s.left+s.width/2+x0}px;top:${s.top+y0}px;font-size:${getComputedStyle($('sum')).fontSize};translate:-50% 0`;
+  B.append(g);g.animate([{opacity:1,scale:1},{opacity:.9,scale:1.03,offset:.35},{opacity:0,scale:1.07}],{duration:240,easing:'cubic-bezier(.22,1,.36,1)'}).onfinish=()=>g.remove();
+  if(cell<0)return;
+  const b=document.createElement('i'),x=c.left+(cell%8+.5)/8*c.width+x0-6,y=c.top+(row+.5)/4*c.height+y0-6,sx=s.left+s.width/2+x0,sy=s.top+s.height*.8+y0;
+  b.className='bead';B.append(b);b.animate([{transform:`translate(${sx}px,${sy}px)`},{transform:`translate(${x}px,${y}px) scale(.7,1.5)`}],{duration:150,easing:'cubic-bezier(.5,0,.9,.6)',fill:'both'}).onfinish=()=>b.remove();b.style.left=b.style.top=0;
+}
+function right(now){
+  const row=G.q[1],cell=place(row),scared=dread>.4;G.score++;G.streak++;
+  G.log.push({q:text(G.q),row,s:(now-G.askedAt)/1000,at:now-G.goAt});
+  fly(row,cell);light(row);
+  if(cell>=0){change[cell]={t:now+(calm?0:140),up:true};if(!calm)spring()[cell*2+1]+=5}
+  // At once, a note that climbs with the streak: on the next sixteenth, in the chord of the bar.
+  // The drum itself waits for a place in the bar that belongs to it.
+  const when=grid(),rush=when-plucked<sixteenth()*2.5;due[row]=true;
+  if(when-plucked>sixteenth()*.9){plucked=when;pluck(when,e.bloodmath_chord(harmony(),bar,3+(G.streak-1)%6),rush?.15:.26)}
+  const n=hits();if(n>=G.peak.n)G.peak={n,cells:[...board()],groove};
+  if(!(G.taught>>row&1)){G.taught|=1<<row;say(`${SIGN[row]} added ${LONG[row]} to your beat`,2200)}
+  if(G.rival&&G.streak%5===0){G.sent++;G.rival.struck?.();say('you tore out one of their drums')}
+  if(mood===2&&++calmed>=3){setMood(0);say('it sleeps again')}
+  else if(scared&&mood===0)say('it sleeps again');
+  if(scared)hit(THUD,grid(),.5,-7,.5);
+  ask(now);meters(now);
+}
+let groaned=0;
+function lose(delay=0){const c=drop(shed(),delay);if(c>=0)pc()-groaned>700&&(groaned=pc(),hit(GROAN,grid(),.3,-Math.random()*3,.5));return c}
+// The sweet part never lasts. It ends by itself, or the moment you stop.
+function curdle(line){hit(HORN,0,.42,0,.4);flare=pc()+1700;setMood(2);clear(true);groove++;section=held=0;due=[];G.streak=0;say(line,2600)}
+function stall(now){
+  const q=(now-G.quietAt)/1000;
+  if(q<3)return;
+  if(G.fear<1){G.fear=1;if(mood===0)say('keep going')}
+  if(q>=5+(G.fear-1)*1.5){
+    G.fear++;G.streak=0;
+    if(mood===1)curdle('why did you stop');
+    else{lose();if(G.fear===2)say('it heard you stop',2400);if(G.fear===4){hit(HORN,0,.36,-2,.5);say('it is awake',0)}}
+  }
+}
+function meters(now){
+  const left=clamp(Math.ceil((G.end-now)/1000),0,G.len);put$($('clock').lastChild,left);$('clock').classList.toggle('low',left<=10);put$($('score').lastChild,G.score);
+  if(G.rival){const a=G.score,b=G.rival.score;put$($('lead'),`${a} : ${b}`);const w=clamp(50+(a-b)*4,4,96)+'%',i=$('tug').firstChild;if(i.style.width!==w)i.style.width=w}
+}
+function finish(){
+  if(state!=='play')return;
+  $('ans').blur();G.doneAt=pc();clearTimeout(sayTimer);
+  const k=bestKey(G.len,G.ops);G.old=best[k]?.score??0;
+  if(G.score>G.old&&!G.rival?.gone){best[k]={score:G.score,times:G.log.map(l=>Math.round(l.at))};save('bloodmath.best',best)}
+  // Bring back the fullest beat of the run and let it play out.
+  setMood(0);clear();if(G.peak.n){board().set(G.peak.cells);groove=G.peak.groove;const s=spring();for(let i=0;i<N;i++)s[i*2]=G.peak.cells[i]?1:0}
+  hit(BELL,0,.36,-12,.8);section=3;if(ac){const t=ac.currentTime;music.gain.setValueAtTime(1,t+12);music.gain.linearRampToValueAtTime(0,t+18.5)}show('over');G.rival?.finish?.();results();setTimeout(()=>{if(state==='over')$('again').focus({preventScroll:true})},900);
+}
+function results(){
+  const r=G.rival,a=G.score,b=Math.max(G.old,a),pts=n=>`${n} ${n===1?'point':'points'}`;
+  const line=!r?pts(a):!r.done?'Waiting for their last answer':r.left?`${r.name} gave up. You win`:r.gone?`Connection lost at ${a} : ${r.score}`:a===r.score?`Draw, ${a} all`:a>r.score?`You win ${a} to ${r.score}`:`${r.name} wins ${r.score} to ${a}`;
+  put$($('result'),line);
+  if(!r&&!calm&&a>1){const t0=pc();(function up(){const k=Math.min((pc()-t0)/700,1);if(state!=='over')return;put$($('result'),pts(Math.round(a*(1-(1-k)**3))));if(k<1)requestAnimationFrame(up)})()}
+  put$($('detail'),`${G.len} seconds. `+(a>G.old?(G.old?`New best, up from ${G.old}.`:'Your first score at these settings.'):`Your best is ${b}.`));
+  const by=[0,1,2,3].map(o=>{const l=G.log.filter(x=>x.row===o);return{o,n:l.length,s:l.reduce((t,x)=>t+x.s,0)/l.length}}).filter(x=>x.n),top=Math.max(...by.map(x=>x.s),1),slow=[...G.log].sort((a,b)=>b.s-a.s).slice(0,by.length);
+  const el=(c,...k)=>{const d=document.createElement('div');d.className=c;d.append(...k);return d},tag=(t,x)=>{const n=document.createElement(t);n.textContent=x;return n},col1=tag('section',''),col2=tag('section','');
+  col1.append(tag('p','Average time'),...by.map(x=>{const bar=tag('b','');bar.style.width=x.s/top*100+'%';return el('',tag('span',['Add','Multiply','Subtract','Divide'][x.o]),bar,tag('em',x.s.toFixed(1)+' s'))}));
+  col2.append(tag('p','Slowest answers'),...slow.map(x=>el('slow',tag('span',x.q),tag('em',x.s.toFixed(1)+' s'))));
+  $('stats').replaceChildren(...(by.length?[col1,col2]:[]));fit();put$($('again'),r?.net?'Find another opponent':'Play again');
+}
+
+// ---- computer players ----
+const LEVELS=[['Acolyte',20],['Organist',35],['Machine',55],['Saint',90]];
+function computer(level,seed,len,ops){
+  let times=[],rows=[];redeal();at(Uint8Array,pRival,N).fill(0);
+  const own=level===4?best[bestKey(len,ops)]?.times??[]:null;
+  for(let i=0,t=0;own?i<own.length:t<len*1000;i++){const q=deal(seed,i,ops);t=own?own[i]:t+e.bloodmath_rival(seed,i,level,pQ,4)*1000;if(t<len*1000){times.push(t);rows.push(q[1])}}
+  return{name:own?'Your best':LEVELS[level][0],score:0,done:false,cells:()=>at(Uint8Array,pRival,N),struck(){e.bloodmath_shed(pRival,N,0)},
+    update(t){while(this.score<times.length&&times[this.score]<=t){e.bloodmath_place(pRival,N,rows[this.score],0);this.score++;if(this.score%5===0)torn(this.name)}},finish(){this.score=times.length;this.done=true}};
+}
+function torn(name){if(state!=='play')return;if(lose()>=0)say(`${name} tore out a drum`)}
+let rbKey='';
+function mini(){const c=G?.rival?.cells();if(!c)return;const k=c.join('')+mood;if(k===rbKey)return;rbKey=k;const x=$('rb').getContext('2d'),s=getComputedStyle(B);x.clearRect(0,0,32,16);for(let i=0;i<N;i++){x.fillStyle=c[i]?s.color:'#555';const d=c[i]?3:1,o=c[i]?0:1;x.fillRect(i%8*4+o,(i>>3)*4+o,d,d)}}
+
+// ---- online duels, over whoever has this page open ----
+// Everything travels as presence: absolute state, so a dropped message never matters.
+// Players wait in line by id. Each invites a few people behind them, starts with the first who accepts,
+// and neither side starts until both are showing the same duel.
+let room=null,netWhy='Connecting to other players…',net={st:'idle'};
+const rid=()=>Math.random().toString(36).slice(2,10),clean=(s,n=16)=>String(s??'').replace(/[^\p{L}\p{N} _.'-]/gu,'').trim().slice(0,n),int=(v,hi)=>Number.isInteger(v)&&v>=0?Math.min(v,hi):0;
+const put=p=>room?.presence(p).catch(()=>{}),others=()=>room?room.peers().filter(p=>!p.sameTab&&p.kind==='viewer'):[],mine=()=>room?.peers().find(p=>p.sameTab)?.peer;
+// Anyone who leaves an offer hanging is passed over for a while, so a silent stranger cannot hold up the queue.
+const snubbed=new Map(),snub=id=>snubbed.set(id,pc()+30000),ok=p=>!(snubbed.get(p.peer)>pc());
+const mask=()=>board().reduce((m,x,i)=>x?(m|1<<i)>>>0:m,0);
+function seek(){
+  if(!room)return;
+  set.nick=clean($('nick').value)||'Player '+(10+Math.floor(Math.random()*90));$('nick').value=set.nick;keep();
+  // Bouncing off someone who chose another player keeps my own invitations valid.
+  net={st:'seek',offer:net.spare?.offer??rid(),seed:net.spare?.seed??Math.random()*2**32>>>0,asked:{},since:pc()};put({st:'seek',nick:set.nick,offer:null,duel:null});if(state!=='home'){demo();show('home');home()}pair();lobby();
+}
+function idle(){const quit=net.st==='duel'&&(state==='play'||state==='count');put({st:'idle',offer:null,...(quit?{duel:{id:net.id,left:true}}:{})});net={st:'idle'};lobby()}
+function accept(p,id,seed,st){net={st,peer:p.peer,id,seed,at:pc(),seen:pc(),taken:0,spare:st==='ready'?{offer:net.offer,seed:net.seed}:null};put({st:'duel',offer:null,duel:{id,s:0,hits:0,b:0,done:false}});if(st==='duel')duel(p);lobby()}
+const tag=(id,peer)=>id+'-'+peer.slice(0,8);
+function pair(){
+  if(!room||net.st==='idle')return;
+  const me=mine(),now=pc(),all=others(),them=net.peer&&all.find(p=>p.peer===net.peer);if(!me)return;
+  if(net.st==='ready'){
+    const d=them?.presence.duel?.id;
+    if(d===net.id){net.st='duel';net.seen=now;duel(them)}
+    else if(them?.presence.st==='duel'&&d)seek();              // they started with someone else
+    else if(now-net.at>3500){snub(net.peer);seek()}
+    return;
+  }
+  if(net.st==='duel'){if(state==='count'){if(them?.presence.duel?.id===net.id&&!them.presence.duel.left)net.seen=now;else if(now-net.seen>1500)seek()}return}
+  const waiting=all.filter(p=>ok(p)&&p.presence.st==='seek');
+  // Someone I invited said yes: the first to answer gets the game.
+  const yes=all.find(p=>net.asked[p.peer]&&p.presence.st==='duel'&&p.presence.duel?.id===tag(net.offer,p.peer));
+  if(yes)return accept(yes,tag(net.offer,yes.peer),net.seed,'duel');
+  // Every second person in line accepts, from the nearest person ahead; the others let theirs be answered first.
+  const ahead=waiting.filter(p=>p.peer<me).sort((a,b)=>a.peer<b.peer?1:-1),from=(ahead.length%2||now-net.since>1600)&&ahead.find(p=>{const f=p.presence.offer;return f&&Array.isArray(f.to)&&f.to.includes(me)&&typeof f.id==='string'&&Number.isInteger(f.seed)});
+  if(from){const f=from.presence.offer;return accept(from,tag(f.id.slice(0,16),me),f.seed>>>0,'ready')}
+  // Invite up to six people later in line at once, and pass over whoever stays silent.
+  const was=Object.keys(net.asked).join();
+  for(const p in net.asked)if(now-net.asked[p]>3000){delete net.asked[p];snub(p)}else if(!waiting.some(w=>w.peer===p))delete net.asked[p];
+  for(const p of waiting.map(p=>p.peer).filter(p=>p>me&&ok({peer:p})).sort())if(Object.keys(net.asked).length<6&&!net.asked[p])net.asked[p]=now;
+  const to=Object.keys(net.asked);if(to.join()!==was)put({offer:to.length?{to,id:net.offer,seed:net.seed}:null});
+}
+function duel(p){
+  let cells=new Uint8Array(N);
+  if(document.hidden)document.title='Opponent found';
+  begin({len:60,ops:15,seed:net.seed,count:4,rival:{net:true,name:clean(p.presence.nick)||'Opponent',score:0,done:false,cells:()=>cells,
+    update(){
+      const now=pc(),d=others().find(x=>x.peer===net.peer)?.presence.duel;
+      if(d?.id===net.id){
+        net.seen=now;if(d.left===true){this.left=this.gone=this.done=true;return}
+        this.score=Math.max(this.score,int(d.s,400));const b=int(d.b,2**32-1);cells=cells.map((_,i)=>b>>>i&1);
+        const h=int(d.hits,80);while(net.taken<h){net.taken++;torn(this.name)}if(d.done===true)this.done=true;
+      }else if(!this.done&&now-net.seen>8000)this.gone=this.done=true;
+      if(state==='over'&&!this.done&&now-G.doneAt>8000)this.gone=this.done=true;
+    },finish(){share(true)}}});
+}
+let shared='';
+function share(done=false){if(net.st!=='duel')return;const d={id:net.id,s:G.score,hits:G.sent,b:done?0:mask(),done},k=JSON.stringify(d);if(k!==shared){shared=k;put({duel:d})}}
+function lobby(){
+  const n=others().length,w=others().filter(p=>p.presence.st==='seek').length,seeking=net.st!=='idle';
+  put$($('lobby'),!room?netWhy:seeking?(w||net.st!=='seek'?'Found someone, connecting…':'Waiting for a player. Share this page to invite one.'):w?`${w} ${w===1?'player is':'players are'} waiting for a game.`:n?`${n} other ${n===1?'person':'people'} here. Nobody is waiting yet.`:'Nobody else is here yet. 60 seconds, same questions.');
+  if(set.mode==='online'){put$($('start'),seeking?'Cancel':'Find an opponent');$('start').disabled=!room}
+}
+const heard=()=>{pair();lobby()},closed=()=>{room=null;netWhy='The connection to other players closed. Reload to try again.';if(net.st!=='duel')net={st:'idle'};lobby()};
+const hosted=!!window.claude?.use;
+if(hosted)(async()=>{
+  // Inside Claude the page may not open its own connections, so players meet in the artifact's room.
+  const none='Online play needs the shared page and a Claude sign-in.',slow=setTimeout(()=>{netWhy=none;lobby()},12000);
+  const r=await window.claude.use('room').catch(()=>null);clearTimeout(slow);
+  if(!r){netWhy=none;lobby();return}
+  room=r;put({st:'idle'});r.onPeers(heard,closed);lobby();
+})();
+
+// ---- everywhere else, players meet through public message relays (MQTT over WebSocket) ----
+// Every message goes through every relay, so one of them can fail unnoticed. To run your own, change RELAYS and APP.
+const RELAYS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'],APP='bm1-7f3a91c2';
+let relay=null;
+function meet(){
+  if(relay||hosted)return;
+  const enc=new TextEncoder(),dec=new TextDecoder(),me=[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,'0')).join('');
+  const known=new Map(),links=[];let mine={},seq=Date.now(),lobbyWas='',topic=APP+'/lobby',duelAt=0,duelTimer=0,greeted=0;
+  const str=t=>{const b=enc.encode(t);return[b.length>>8,b.length&255,...b]};
+  const packet=(head,body)=>{const n=[];let l=body.length;do{let d=l%128;l=l>>7;if(l)d|=128;n.push(d)}while(l);return new Uint8Array([head,...n,...body])};
+  const send=(t,data)=>{const p=packet(0x30,[...str(t),...enc.encode(JSON.stringify(data))]);for(const l of links)if(l.up)l.ws.send(p)};
+  const say=(t,p)=>send(t,{i:me,n:++seq,p});
+  const slim=()=>{const{st,nick,offer,duel}=mine;return{st,nick,offer,duel:duel&&{id:duel.id}}};
+  const lobbyNow=()=>{lobbyWas=JSON.stringify(slim());say(APP+'/lobby',slim())};
+  const duelNow=()=>{clearTimeout(duelTimer);duelTimer=0;duelAt=pc();if(mine.duel)say(APP+'/d/'+mine.duel.id,mine)};
+  const listen=()=>{const want=mine.st==='duel'&&mine.duel?APP+'/d/'+mine.duel.id:APP+'/lobby';if(want===topic)return;for(const l of links)if(l.up){l.ws.send(packet(0x82,[0,2,...str(want),0]));l.ws.send(packet(0xa2,[0,3,...str(topic)]))}topic=want;if(want.endsWith('/lobby'))send(want,{hi:1})};
+  function hear(raw){
+    if(raw.length>1500)return;let m;try{m=JSON.parse(dec.decode(raw))}catch{return}
+    if(!m||typeof m!=='object')return;
+    if(m.hi===1){if(pc()-greeted>1000){greeted=pc();setTimeout(lobbyNow,Math.random()*400)}return}
+    if(typeof m.i!=='string'||!/^[0-9a-f]{16}$/.test(m.i)||m.i===me||!Number.isFinite(m.n))return;
+    if(m.bye){known.delete(m.i);heard();return}
+    if(!m.p||typeof m.p!=='object'||Array.isArray(m.p))return;
+    const k=known.get(m.i);if(k&&k.n>=m.n||!k&&known.size>=400)return;
+    known.set(m.i,{n:m.n,at:pc(),p:m.p});heard();
+  }
+  function link(url,wait=1000){
+    const l={up:false,ws:null},ws=l.ws=new WebSocket(url,'mqtt');let buf=new Uint8Array(0),ping;ws.binaryType='arraybuffer';links.push(l);
+    ws.onopen=()=>ws.send(packet(0x10,[...str('MQTT'),4,2,0,30,...str('bm'+me+Math.random().toString(36).slice(2,6))]));
+    ws.onmessage=ev=>{
+      const b=new Uint8Array(buf.length+ev.data.byteLength);b.set(buf);b.set(new Uint8Array(ev.data),buf.length);buf=b;
+      for(;;){
+        let n=0,k=1,shift=0;for(;;k++){if(k>=buf.length)return;n|=(buf[k]&127)<<shift;shift+=7;if(!(buf[k++]&128))break;k--}
+        if(n>1e5){ws.close();return}if(buf.length<k+n)return;
+        const type=buf[0]>>4,body=buf.slice(k,k+n);buf=buf.slice(k+n);
+        if(type===2){if(body[1]){ws.close();return}l.up=true;wait=1000;ws.send(packet(0x82,[0,1,...str(topic),0]));ping=setInterval(()=>ws.readyState===1&&ws.send(new Uint8Array([0xc0,0])),20000);if(!room){room=api;lobby()}send(APP+'/lobby',{hi:1});if(mine.st){lobbyNow();if(mine.duel)duelNow()}}
+        else if(type===3){const t=body[0]<<8|body[1];hear(body.slice(2+t))}
+      }
+    };
+    ws.onclose=()=>{clearInterval(ping);l.up=false;links.splice(links.indexOf(l),1);setTimeout(()=>link(url,Math.min(wait*2,20000)),wait);if(!links.some(x=>x.up)&&net.st!=='duel'){room=null;netWhy='Reconnecting…';if(net.st==='seek')net={st:'idle'};lobby()}};
+  }
+  const api={
+    peers(){const now=pc(),old=mine.st==='duel'?6500:13000,o=[{peer:me,sameTab:true,isMe:true,kind:'viewer',presence:mine}];for(const[i,k]of known)if(now-k.at<old)o.push({peer:i,sameTab:false,isMe:false,kind:'viewer',presence:k.p});else if(now-k.at>20000)known.delete(i);return o},
+    async presence(patch){
+      const n={...mine,...patch};for(const k in n)if(n[k]===null)delete n[k];mine=n;
+      if(JSON.stringify(slim())!==lobbyWas)lobbyNow();
+      if(mine.duel&&!duelTimer){const due=200-(pc()-duelAt);if(due<=0||mine.duel.left||mine.duel.done)duelNow();else duelTimer=setTimeout(duelNow,due)}
+      else if(mine.duel&&(mine.duel.left||mine.duel.done))duelNow();
+      listen();
+    }};
+  relay=api;RELAYS.forEach(u=>link(u));
+  // Keepalives: messages are never stored, so everyone says again who they are.
+  setInterval(()=>{if(!mine.st)return;if(mine.st==='duel')duelNow();else lobbyNow();heard()},3000);
+  addEventListener('pagehide',()=>{send(APP+'/lobby',{i:me,n:++seq,bye:1});if(mine.duel&&mine.st==='duel')say(APP+'/d/'+mine.duel.id,{...mine,duel:{...mine.duel,left:true}})});
+  setTimeout(()=>{if(!room){netWhy='Cannot reach other players right now. Still trying…';lobby()}},15000);
+  api.presence({st:'idle'});
+}
+
+// ---- home screen ----
+const keep=()=>save('bloodmath.set',set);
+function picks(host,name,type,items,on){for(const[v,label,checked]of items){const l=document.createElement('label'),i=document.createElement('input'),s=document.createElement('span');l.className='pick';i.type=type;i.name=name;i.id=name+'-'+v;i.checked=checked;s.textContent=label;i.onchange=()=>on(v,i);l.append(i,s);host.append(l)}}
+picks($('modes'),'mode','radio',[['solo','Solo'],['computer','Computer'],['online','Online 1v1']].map(x=>[...x,x[0]===set.mode]),v=>{set.mode=v;keep();home()});
+picks($('levels'),'level','radio',[...LEVELS.map(([n],i)=>[i,n,i===set.level]),[4,'Your best',set.level===4]],v=>{set.level=v;keep();home()});
+picks($('lens'),'len','radio',[30,60,120].map(n=>[n,n+'s',n===set.len]),v=>{set.len=v;keep();home()});
+picks($('opset'),'op','checkbox',[0,2,1,3].map(o=>[o,SIGN[o],!!(set.ops>>o&1)]),(o,i)=>{const n=set.ops^1<<o;if(!n){i.checked=true;return}set.ops=n;keep();home()});
+[0,2,1,3].forEach(o=>$('op-'+o).setAttribute('aria-label',OPS[o]));
+$('nick').value=set.nick;
+DRUM.forEach((d,r)=>{const b=document.createElement('button'),s=document.createElement('b');s.textContent=SIGN[r];b.append(s,d);b.setAttribute('aria-label',`Hear the ${d}, played by ${OPS[r].toLowerCase()}`);b.onclick=()=>{wake();light(r);hit(r,0,VOL[r],0,SEND[r]);const s=spring(),c=board();for(let i=0;i<8;i++)if(c[r*8+i])s[(r*8+i)*2+1]+=6;if(state==='play')$('ans').focus()};$('names').append(b)});
+for(let i=1;i<9;i++){const n=document.createElement('i');n.textContent=i;$('nums').append(n)}
+function home(){
+  if(net.st!=='idle'&&(set.mode!=='online'||net.st==='duel'))idle();
+  if(set.mode==='online')meet();
+  $('local').hidden=set.mode==='online';$('online').hidden=set.mode!=='online';$('levels').hidden=set.mode!=='computer';
+  const run=best[bestKey(set.len,set.ops)],has=!!run?.times?.length;$('level-4').disabled=!has;
+  if(!has&&set.level===4){set.level=1;$('level-1').checked=true}
+  put$($('pace'),set.mode!=='computer'?(run?`Your best here is ${run.score}.`:'Set your first score.'):set.level===4?`Race your own ${run.score}-point run on new questions.`:`Scores about ${LEVELS[set.level][1]} in two minutes.`);
+  $('start').disabled=false;put$($('start'),'Start');lobby();fit();
+}
+function demo(){groove=0;clear();for(const r of[0,0,0,1,1,2,2,2,2,3,3,3])place(r);const b=board(),s=spring();for(let i=0;i<N;i++){s[i*2]=b[i]?1:0;s[i*2+1]=0}setMood(0)}
+function go(){
+  wake();
+  if(set.mode==='online'){net.st==='idle'?seek():idle();return}
+  const seed=Math.random()*2**32>>>0,{len,ops}=set;
+  begin(set.mode==='solo'?{len,ops,seed}:{len,ops,seed,count:3,rival:computer(set.level,seed,len,ops)});
+}
+function leave(){if(net.st!=='idle')idle();document.title='Bloodmath';say('');G=null;demo();show('home');home();$('start').focus({preventScroll:true})}
+$('start').onclick=go;$('back').onclick=$('quit').onclick=leave;
+$('again').onclick=()=>{if(G.rival?.net){net={st:'idle'};G=null;demo();show('home');home()}go()};
+$('mute').onclick=()=>{set.mute=!set.mute;keep();muted();wake();if(out)out.gain.setTargetAtTime(loud01(),ac.currentTime,.02);if(state==='play')$('ans').focus()};
+const fill=()=>$('vol').style.setProperty('--v',set.vol+'%');$('vol').value=set.vol;fill();$('vol').oninput=()=>{set.vol=+$('vol').value;set.mute=set.vol===0;if(!set.vol)set.vol=5;fill();keep();muted();wake();if(out)out.gain.setTargetAtTime(loud01(),ac.currentTime,.02)};$('vol').onchange=()=>{if(state!=='play'){hit(KICK,0,VOL[0]);if(state==='home')light(0)}else $('ans').focus()};
+const muted=()=>$('mute').setAttribute('aria-pressed',set.mute);
+function typed(){
+  const a=$('ans');a.value=a.value.replace(/\D/g,'');$('sum').classList.remove('bad');
+  if(state!=='play')return;
+  const now=pc();G.quietAt=Math.max(G.quietAt,now-2500);if(G.fear===1)G.fear=0;
+  if(a.value===String(G.q[3])){right(now);share()}
+  else if(a.value.length>=String(G.q[3]).length){void $('sum').offsetWidth;$('sum').classList.add('bad');hit(THUD,0,.3,0,.1)}
+}
+$('ans').oninput=typed;
+if(touch){$('ans').inputMode='none';for(const k of['1','2','3','4','5','6','7','8','9','C','0','Del']){const b=document.createElement('button');if(k==='Del')b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h13v14H8l-6-7zM12 9.500l5 5M17 9.500l-5 5"/></svg>';else b.textContent=k;if(k==='C'||k==='Del')b.className='alt';b.tabIndex=-1;b.setAttribute('aria-label',k==='C'?'Clear':k==='Del'?'Delete':k);b.onpointerdown=ev=>{ev.preventDefault();const a=$('ans');a.value=k==='C'?'':k==='Del'?a.value.slice(0,-1):(a.value+k).slice(0,5);typed()};$('pad').append(b)}}
+addEventListener('keydown',ev=>{
+  if(ev.repeat&&ev.key==='Enter'){ev.preventDefault();return}
+  if(ev.key==='Escape'&&state!=='home'){leave();return}
+  if(ev.key==='Enter'&&state==='home'&&ev.target.tagName!=='BUTTON'){ev.preventDefault();go();return}
+  if((state==='play'||state==='count')&&/^\d$/.test(ev.key)&&document.activeElement!==$('ans'))$('ans').focus();
+});
+$('stage').addEventListener('click',()=>{if(state==='play')$('ans').focus()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)document.title='Bloodmath'});
+let gazeX=0,gazeY=0,seen=false;addEventListener('pointermove',ev=>{gazeX=ev.clientX;gazeY=ev.clientY;seen=true},{passive:true});
+
+// ---- layout of the two canvases ----
+const cx=$('c').getContext('2d'),img=cx.createImageData(W,H),ec=$('eye').getContext('2d');let eye=null,eimg;
+// One type scale for the whole page, from the size and shape of the screen. Then the drum machine and
+// the creature share whatever room the rest leaves, so nothing ever scrolls.
+function fit(){
+  const Wd=innerWidth,Ht=innerHeight,wide=Wd>=Ht,side=wide&&touch,live=state==='play'||state==='count',r=devicePixelRatio||1,d=B.dataset;
+  const rem=16*clamp(wide?Math.min(Wd/1366,Ht/(side?430:720)):Math.min(Wd/390,Ht/800),.84,1.9);
+  R.style.fontSize=rem+'px';d.shape=wide?'wide':'tall';side?d.side='':delete d.side;delete d.tight;delete d.bare;
+  const c=$('c'),ey=$('eye'),box=e=>e.getBoundingClientRect(),inner=B.clientWidth-parseFloat(getComputedStyle(B).paddingLeft)*2;
+  const put=h=>{h=Math.max(h,0);c.style.height=h+'px';c.style.width=h*W/H+'px'};put(0);ey.style.height='0px';
+  const col=e=>[...e.children].filter(x=>!x.hidden&&!x.classList.contains('vh')),used=e=>{const k=col(e).map(box);return k.length?Math.max(...k.map(b=>b.bottom))-Math.min(...k.map(b=>b.top)):0};
+  const host=live?$('play'):state==='over'?(wide?$('stats'):document.querySelector('.end')):document.querySelector('.menu');
+  if(live){const w=side?box(host).width:inner;R.style.setProperty('--sum',Math.min(w/6.45,rem*(side?4.6:7),Ht*(wide?.16:.095))+'px')}
+  const room=()=>live||state==='over'||wide?box(host).height-used(host):Ht*.17;
+  let free=room();if(live&&free<rem*11){d.tight='';free=room()}
+  const across=(live?Math.min(side?box(host).width:inner,rem*60):state==='home'&&wide?box(host).width:Math.min(inner/(state==='over'&&wide?2.1:1),rem*34))-$('names').offsetWidth-rem*2.6;
+  // A creature too small to see is no creature: in a tight spot its eyes are served first.
+  const eyes=live?Math.min(free*.55,rem*(side?4.6:wide?6.6:5.4)):0;
+  let h=Math.min(across*H/W,live?Math.min(free*.62,free-eyes):free-(wide?rem*.8:0));
+  // Whole device pixels keep the dither crisp, when that costs little.
+  const k=h/H*r;if(k>=1&&Math.floor(k)/k>.86)h=Math.floor(k)*H/r;
+  if(live?h<rem*3.3:(h<rem*4||state==='home'&&!wide&&box(document.querySelector('.hero')).height-h<rem*15)){d.bare='';h=0}
+  put(h);
+  if(!live){eye=null;return}
+  // The creature's two eyes sit in the dark just above the question.
+  const px=Math.max(1,Math.round(rem/8)),tall=clamp((d.bare===''?room():free-h)-rem*.6,30,Math.min(Ht*(wide?.24:.17),220)),eh=Math.min(EH,Math.floor(tall/px)),ew=Math.min(EW,Math.floor(Math.min(eh*3,(box(host).width-8)/px)));
+  eye={w:ew,h:eh};ey.width=ew;ey.height=eh;eimg=ec.createImageData(ew,eh);ey.style.width=ew*px+'px';ey.style.height=eh*px+'px';
+}
+addEventListener('resize',fit);document.fonts?.ready.then(fit);
+
+// ---- the loop ----
+// Rules run from the frame and from a timer, so a hidden tab still finishes its game.
+function logic(){
+  const now=pc();pair();
+  if(state==='count'){
+    const n=Math.ceil((G.goAt-now)/1000);
+    if(n<=0){show('play');ask(now);$('ans').focus({preventScroll:true})}
+    else{const solo=G.goAt-now<=1000&&!G.rival;put$($('q'),solo?'hush':n);if(n<G.told&&G.rival){G.told=n;hit(BELL,0,.4,-12,.6)}}
+  }
+  if(state==='play'){G.rival?.update(now-G.goAt);if(now>=G.end||G.rival?.gone){meters(now);finish()}else{stall(now);meters(now);share()}}
+  else if(state==='over'&&G.rival&&!G.rival.done){G.rival.update(now-G.goAt);if(G.rival.done)results()}
+}
+setInterval(logic,250);
+let last=pc(),nextAt=0,tick=0,bar=0,tempo=100,section=0,held=0,plucked=0,due=[],queue=[],onAudio=null,mixAt=0,blink=pc()+5000;
+const sixteenth=()=>15/tempo;
+// The next sixteenth note that can still be reached, on the audio clock.
+function grid(){if(!ac||ac.state!=='running')return 0;const now=ac.currentTime+.006,s=sixteenth();let g=nextAt;while(g-s>=now)g-=s;return Math.max(g,now)}
+function beat(){
+  // One clock drives both ears and eyes: the audio clock whenever sound is running.
+  const audio=ac?.state==='running',t=audio?ac.currentTime:pc()/1000;
+  if(audio!==onAudio||nextAt<t-.3||nextAt>t+2){onAudio=audio;queue=[];nextAt=t+.05}
+  const live=state==='play',loud=live||state==='count'||state==='over'&&pc()-G.doneAt<19000,awake=live&&dread>.72,left=live?(G.end-pc())/1000:99;
+  while(nextAt<t+.12){
+    if(tick===0){
+      bar=(bar+1)%4;
+      // Every two bars the conductor picks the next section, and only then may the tempo move.
+      if(bar%2===0){
+        const was=section;section=state==='over'?3:e.bloodmath_section(section,held,hits(),mood===1?1:0);held=section===was?held+1:1;
+        tempo=e.bloodmath_bpm(G&&state!=='home'?G.score:0);
+        // Hold the drop for two phrases without stalling and the song turns sweet, for eight bars exactly.
+        if(live&&mood===0&&section===3&&held>=3&&G.streak>=10){setMood(1);bar=0;hit(BELL,nextAt,.26,3,.8);say('so good. don’t stop',2600)}
+        if(live&&section===3&&was!==3)hit(BELL,nextAt,.24,-12,.6);
+        if(live&&section===2)hit(BREATH,nextAt+sixteenth()*32-1.4,.16,0,.4,music);
+      }
+    }
+    const b=board(),n=tick>>1,on=tick%2===0,len=awake?.23:sixteenth(),at=nextAt+(on?0:len*.1),key=harmony(),L=p=>e.bloodmath_level(section,p),phrase=(bar%2)*16+tick;
+    if(loud&&!awake&&audio){
+      const have=full(),pulse=L(6);
+      // A soft pulse is always there, so one drum already sounds like part of a beat.
+      if(tick%8===0&&!(b[n]&&L(0))){hit(KICK,at,pulse,0,0,music);duck(at,.25)}
+      if(tick%4===2&&!(b[16+n]&&L(2)))hit(HAT,at,pulse*.32,0,0,music);
+      if(!on&&section===3)hit(HAT,at,.055,2,0,music);
+      // Your drums, each only ever in its own places. One just earned is heard at the first of them.
+      if(on)for(let r=0;r<4;r++){
+        const v=b[r*8+n],fresh=due[r]&&e.bloodmath_belongs(groove,r,n);if(!v&&!fresh)continue;due[r]=fresh?false:due[r];
+        const vol=Math.max(L(r),fresh?e.bloodmath_level(1,r)*.8:0)*(v===2?1:.86);if(!vol)continue;
+        hit(r,at,vol,r===BASS?e.bloodmath_root(key,bar)+WALK[n]:0,SEND[r],music);if(r===KICK)duck(at,.5);
+      }
+      const roll=e.bloodmath_fill(section,phrase);if(roll&&state!=='count')hit(SNARE,at,roll,1,.2,music);
+      if(tick===0){const v=L(5);for(let k=0;k<3;k++)hold(at,len*16,e.bloodmath_chord(key,bar,k),v);if(mood===2)hold(at,len*16,e.bloodmath_chord(key,bar,0)+1,.025)}
+      const note=e.bloodmath_tune(key,bar,tick,mood===1||section===4?13:have);
+      if(note>-99){pluck(at,note,L(4));if(section===3&&have>=22||mood===1)pluck(at,note+12,L(4)*.3)}
+    }
+    if(live&&(awake?tick%4===0:(dread>.15||mood===2||left<10)&&tick%8===0))hit(HEART,at,awake?.8:.25+.35*dread,0,.05);
+    if(on)queue.push([n,nextAt]);tick=(tick+1)%16;nextAt+=len;
+  }
+  while(queue.length&&queue[0][1]<=t){
+    $('nums').children[step].className='';step=queue.shift()[0];$('nums').children[step].className='on';
+    if(!calm){const b=board(),s=spring();for(let r=0;r<4;r++)if(b[r*8+step])s[(r*8+step)*2+1]+=awake?1:4.5}
+    if(live&&mood===1&&++moodSteps>64)curdle('it was never asleep');
+  }
+}
+function frame(){
+  requestAnimationFrame(frame);
+  const now=pc(),dt=Math.min((now-last)/1000,.05),t=calm?0:now/1000%1000;last=now;
+  logic();beat();
+  // Dread: how long you have been quiet, never quite zero when you are losing or nearly out of time.
+  let want=0;
+  if(state==='play'){want=clamp(((now-G.quietAt)/1000-2.6)/5,0,1);if(mood===2)want=Math.max(want,.3);if(G.rival&&G.rival.score-G.score>=3)want=Math.max(want,.12)}
+  dread+=(want-dread)*(1-Math.exp(-dt*(want<dread?9:4)));const d=dread.toFixed(2);if(R.dataset.d!==d){R.dataset.d=d;R.style.setProperty('--dread',d)}
+  put$($('tempo'),state==='play'&&dread>.72?'no beat':Math.round(tempo)+' bpm');
+  if(state==='play')put$($('cap'),dread>.72?'the beat is gone':mood===1?'the sweet part':['intro','verse','build up','drop','breakdown'][section]);
+  if(now>mixAt){mixAt=now+120;mix();mini()}
+  // The board.
+  const m=at(Float32Array,pMark,N);for(let i=0;i<N;i++){const c=change[i],s=(now-c.t)/1000;m[i]=c.up?(s<0?9:Math.max(s,.001)):-Math.max(s,.001)}
+  e.bloodmath_tick(pSpring,N*2,pBoard,N,dt);
+  e.bloodmath_draw(pPx,PX,pBoard,N,pSpring,N*2,pMark,N,step,mood,clamp(dread*1.4,0,1),t);
+  img.data.set(at(Uint8ClampedArray,pPx,PX));cx.putImageData(img,0,0);
+  // The eye.
+  if(state==='home')watch(now);
+  if(!eye)return;
+  const open=now<flare?1:state==='play'?clamp((dread-.08)*1.3,0,1):0,flash=now<flare?(flare-now)/1700:0;
+  e.bloodmath_lid(pLid,2,open,dt);const lid=clamp(at(Float32Array,pLid,2)[0],0,1.04),n=eye.w*eye.h*4;
+  // Half awake it reads the question; wide awake it looks at you.
+  const lx=calm?0:Math.sin(now/900)*.55*(1-dread)+Math.sin(now/170)*.03*dread;
+  e.bloodmath_eyes(pEye,n,eye.w,eye.h,lid,clamp(dread*1.1,.15,1)*(flash?.4:1),lx,.75*(1-dread),flash,mood);
+  eimg.data.set(at(Uint8ClampedArray,pEye,n));ec.putImageData(eimg,0,0);
+}
+// On the home screen the logo's own two O's watch the pointer, and blink.
+{ // The eyeballs move in a layer of their own behind the letters, so the detailed artwork is never redrawn.
+  const art=document.querySelector('h1 svg'),balls=art.cloneNode(false);balls.setAttribute('class','balls');balls.removeAttribute('role');balls.setAttribute('aria-hidden','true');balls.append(...art.querySelectorAll('.gaze'));art.before(balls)}
+const gazes=document.querySelectorAll('h1 .gaze'),lids=document.querySelectorAll('h1 .shut');let gx=0,gy=0,shutWas=null;
+function watch(now){
+  const h=document.querySelector('h1').getBoundingClientRect(),cx=h.left+h.width*.35,cy=h.top+h.height*.64,a=Math.atan2(gazeY-cy,gazeX-cx),far=Math.min(Math.hypot(gazeX-cx,gazeY-cy)/260,1);
+  const tx=seen?Math.cos(a)*36*far:Math.sin(now/1700)*30,ty=seen?Math.sin(a)*26*far:0;gx+=(tx-gx)*.16;gy+=(ty-gy)*.16;
+  if(!calm)gazes.forEach(g=>g.setAttribute('transform',`translate(${gx.toFixed(1)} ${gy.toFixed(1)})`));
+  const shut=now>blink;if(now>blink+130)blink=now+(Math.random()<.25?220:2200+Math.random()*4500);
+  if(shut!==shutWas){shutWas=shut;lids.forEach(l=>l.setAttribute('opacity',shut&&!calm?1:0))}
+}
+muted();demo();show('home');home();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

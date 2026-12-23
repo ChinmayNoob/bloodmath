@@ -1,0 +1,7 @@
+Package {
+    name: "bloodmath"
+    version: "0.2.0"
+    deps: [Dep { name: "motion", source: .Blood }, Dep { name: "audio", source: .Blood, caps: [.Fs] }]
+    caps: [.Fs]
+    ffi: Ffi { symbols: ["bloodmath_*"] }
+}

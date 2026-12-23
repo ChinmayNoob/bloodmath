@@ -1,0 +1,14 @@
+#!/bin/sh
+# Compiles the Blood core to WebAssembly and inlines it into one page: docs/index.html
+set -eu
+cd "$(dirname "$0")"
+mkdir -p docs
+blood build bloodmath.web --target wasm32-unknown-unknown --emit cdylib -o web/bloodmath.wasm
+python3 -I - <<'P'
+import base64
+w = base64.b64encode(open('web/bloodmath.wasm', 'rb').read()).decode()
+f = base64.b64encode(open('web/anton.woff2', 'rb').read()).decode()
+page = open('web/page.html').read().replace('__WASM__', w).replace('__ANTON__', f).replace('__LOGO__', open('web/logo.svg').read().strip()).replace('__SMALL__', open('web/logo-small.svg').read().strip())
+open('docs/index.html', 'w').write(page)
+P
+ls -l web/bloodmath.wasm docs/index.html

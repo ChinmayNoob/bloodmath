@@ -1,0 +1,208 @@
+namespace bloodmath
+
+/// Every voice renders at this rate; the page's audio context resamples if it must.
+pub const RATE: f32 = 48000.0
+
+pub const KICK: u32 = 0
+pub const SNARE: u32 = 1
+pub const HAT: u32 = 2
+pub const BASS: u32 = 3
+pub const BELL: u32 = 4
+pub const HALL: u32 = 5
+pub const ORGAN: u32 = 6
+pub const GROAN: u32 = 7
+pub const HEART: u32 = 8
+pub const HORN: u32 = 9
+pub const DARK_CHOIR: u32 = 10
+pub const BRIGHT_CHOIR: u32 = 11
+pub const BREATH: u32 = 12
+pub const THUD: u32 = 13
+pub const ROOM: u32 = 14
+pub const BOX: u32 = 15
+pub const VOICES: u32 = 16
+
+@overflow(wrap)
+priv fn hiss(mut state: u32) -> f32 {
+    state = state ^ (state << 13)
+    state = state ^ (state >> 17)
+    state = state ^ (state << 5)
+    (state >> 8).to_f32() / 8388608.0 - 1.0
+}
+
+/// A state-variable filter's memory.
+@derive(Copy)
+priv struct Band { a: f32 = 0.0, b: f32 = 0.0 }
+
+/// Passes only what lies around `hz`; a higher `q` is narrower.
+priv fn Band.step(mut f: Band, x: f32, hz: f32, q: f32) -> f32 {
+    let g = std.f32.tan(std.f32.PI * hz / RATE)
+    let k = 1.0 / q
+    let c = 1.0 / (1.0 + g * (g + k))
+    let v1 = c * f.a + c * g * (x - f.b)
+    let v2 = f.b + g * v1
+    f.a = 2.0 * v1 - f.a
+    f.b = 2.0 * v2 - f.b
+    v1 * k
+}
+
+/// The sine of `hz` at time `t`, folded first so long loops stay in tune.
+priv fn tone(hz: f32, t: f32) -> f32 { ((hz * t).fract() * std.f32.TAU).sin() }
+
+/// A struck bell: a hum an octave down, a minor third, a fifth and two clashing highs.
+priv fn toll(hz: f32, t: f32) -> f32 {
+    tone(hz * 0.5, t) * (t * -1.1).exp() * 0.5 + tone(hz, t) * (t * -1.9).exp() * 0.8
+        + tone(hz * 1.19, t) * (t * -2.6).exp() * 0.5 + tone(hz * 1.5, t) * (t * -3.4).exp() * 0.25
+        + tone(hz * 2.0, t) * (t * -4.0).exp() * 0.4 + tone(hz * 2.74, t) * (t * -7.0).exp() * 0.25
+        + tone(hz * 3.76, t) * (t * -11.0).exp() * 0.2
+}
+
+/// Two soft thumps: the heart's own pair, 0.26 s apart.
+priv fn thump(t: f32) -> f32 {
+    if t < 0.0 { return 0.0 }
+    let phase = 54.0 * t + 1.8 * (1.0 - (t * -26.0).exp())
+    (phase * std.f32.TAU).sin() * (t * -13.0).exp() * std.f32.min(t * 400.0, 1.0)
+}
+
+/// One organ pipe on A, whose partials all complete whole cycles in four seconds, so it loops without a seam.
+priv fn pipe(t: f32) -> f32 {
+    let s = tone(110.0, t) * 0.5 + tone(220.0, t) + tone(220.5, t) * 0.7 + tone(440.0, t) * 0.55 + tone(660.0, t) * 0.32
+    (s + tone(880.5, t) * 0.26 + tone(1320.0, t) * 0.12 + tone(1760.0, t) * 0.07) * (0.9 + 0.1 * tone(5.0, t))
+}
+
+/// One tine of a music box on A: a clear note, a glassy partial, and the click of the pin that plucks it.
+priv fn tine(t: f32) -> f32 {
+    let wow = 0.0016 * tone(6.0, t) / 6.0
+    let u = t + wow
+    tone(440.0, u) * (t * -3.2).exp() + tone(880.0, u) * (t * -5.0).exp() * 0.35 + tone(2413.0, u) * (t * -16.0).exp() * 0.3
+        + tone(4870.0, t) * (t * -60.0).exp() * 0.18
+}
+
+/// Four singers holding a chord, joined end to start by a crossfade so it loops.
+priv fn choir(mut out: [f32], bright: bool) {
+    let notes: [f32; 4] = if bright { [130.81, 196.0, 261.63, 329.63] } else { [110.0, 164.81, 220.0, 233.08] }
+    let n = out.len()
+    let fade = n / 4
+    let lead: u64 = 24000
+    for i in 0..n { out[i] = 0.0 }
+    for k in 0..4u64 {
+        let v = audio.VocalVoice.new()
+        let from: audio.Vowel = if bright { .A } else { .U }
+        let to: audio.Vowel = if bright { .A } else { .O }
+        v.trigger(notes[k], n + fade + lead + 4800, 0.8, 0.0, from, to, 1.0, 300.0, 300.0, if bright { 0.2 } else { 0.45 },
+            if bright { 0.6 } else { 0.25 }, 16.0, 4.6 + k.to_f32() * 0.35, 9.0, 0.0, 1.0, 0.0, 41 + k)
+        for _ in 0..lead { let _ = v.step() }
+        for i in 0..n {
+            let (l, r) = v.step()
+            out[i] += (l + r) * (if i < fade { (i.to_f32() / fade.to_f32()).sqrt() } else { 1.0 })
+        }
+        for i in 0..fade {
+            let (l, r) = v.step()
+            out[i] += (l + r) * (1.0 - i.to_f32() / fade.to_f32()).sqrt()
+        }
+    }
+}
+
+priv fn horn(mut out: [f32]) {
+    let bite = Band {}
+    let h = audio.BraamHorn.new()
+    h.trigger(41.2, 1.0, out.len() * 6 / 10, 260.0, 0.75, 1.0, 0.0)
+    for i in 0..out.len() {
+        if i % 64 == 0 { h.update_quantum() }
+        let (l, r, _, _) = h.step()
+        let raw = (l + r) * 2.2
+        // Small speakers lose the fundamental, so lift the brass above it.
+        out[i] = (raw * 0.6 + bite.step(raw, 480.0, 0.7) * 2.4).tanh()
+    }
+}
+
+/// Fills `out` with one voice, synthesised from nothing and scaled to a 0.9 peak.
+/// Loops (the organ pipe, choirs, room) fill four seconds and join end to start; everything else fades out.
+pub fn voice(mut out: [f32], kind: u32) {
+    let n = out.len()
+    let looped = kind == ORGAN || kind == DARK_CHOIR || kind == BRIGHT_CHOIR || kind == ROOM
+    if kind == DARK_CHOIR || kind == BRIGHT_CHOIR { choir(mut out, kind == BRIGHT_CHOIR) }
+    if kind == HORN { horn(mut out) }
+    let state: u32 = 77 + kind * 1013
+    let last: f32 = 0.0
+    let low: f32 = 0.0
+    let f1 = Band {}
+    let f2 = Band {}
+    for i in 0..n {
+        let t = i.to_f32() / RATE
+        let w = hiss(mut state)
+        let high = (w - last) * 0.5
+        last = w
+        if kind == KICK {
+            let phase = 46.0 * t + 4.4 * (1.0 - (t * -36.0).exp())
+            let knock = f1.step(w, 1500.0, 0.9) * (t * -75.0).exp()
+            out[i] = ((phase * std.f32.TAU).sin() * (t * -7.5).exp() * 3.4 + knock * 3.4).tanh()
+        } else if kind == SNARE {
+            let phase = 172.0 * t + 1.2 * (1.0 - (t * -60.0).exp())
+            let rattle = f1.step(w, 1800.0, 0.9) * (t * -13.0).exp() * 1.7
+            out[i] = (rattle + high * (t * -20.0).exp() * 0.7 + (phase * std.f32.TAU).sin() * (t * -23.0).exp() * 0.9).tanh()
+        } else if kind == HAT {
+            out[i] = f1.step(w, 7600.0, 1.6) * ((t * -42.0).exp() + 0.12 * (t * -11.0).exp())
+        } else if kind == BASS {
+            let saw = (t * 55.0).fract() * 2.0 - 1.0
+            let other = (t * 55.4).fract() * 2.0 - 1.0
+            let growl = f1.step(saw + other, 420.0 + 1500.0 * (t * -8.0).exp(), 1.5)
+            out[i] = ((growl * 3.4 + tone(55.0, t) * 0.9 + tone(110.0, t) * 0.5) * (t * -4.0).exp() * 1.5).tanh()
+        } else if kind == BELL {
+            out[i] = toll(220.0, t)
+        } else if kind == HALL {
+            low += (w - low) * (0.42 * (t * -0.7).exp() + 0.04)
+            out[i] = low * (t * -1.9).exp()
+        } else if kind == ORGAN {
+            out[i] = pipe(t)
+        } else if kind == GROAN {
+            let phase = 80.0 * t + 28.0 * (1.0 - (t * -5.0).exp())
+            let raw = phase.fract() * 2.0 - 1.0
+            let mouth = f1.step(raw, 620.0 - 380.0 * std.f32.min(t * 1.8, 1.0), 3.0) + f2.step(raw, 1150.0, 5.0) * 0.4
+            out[i] = (mouth + f2.step(w, 900.0, 2.0) * 0.1) * (t * -4.2).exp() * std.f32.min(t * 60.0, 1.0)
+        } else if kind == HEART {
+            let body = thump(t) + thump(t - 0.26) * 0.75
+            let skin = f1.step(w, 260.0, 1.2) * ((t * -34.0).exp() + (if t > 0.26 { ((t - 0.26) * -38.0).exp() * 0.7 } else { 0.0 }))
+            out[i] = (body * 4.0 + skin * 1.5).tanh()
+        } else if kind == BREATH {
+            let k = t * RATE / n.to_f32()
+            let air = f1.step(w, 500.0 + 2600.0 * k * k, 1.4) + f2.step(w, 1300.0, 6.0) * 0.5
+            out[i] = air * k * k * std.f32.min((1.0 - k) * 14.0, 1.0)
+        } else if kind == THUD {
+            out[i] = tone(92.0, t) * (t * -30.0).exp() + f1.step(w, 420.0, 1.5) * (t * -45.0).exp()
+        } else if kind == BOX {
+            out[i] = tine(t) * std.f32.min(t * 1500.0, 1.0)
+        } else if kind == ROOM {
+            let swell = 0.7 + 0.3 * tone(0.25, t)
+            out[i] = (tone(36.75, t) + tone(55.0, t) * 0.6 + tone(58.25, t) * 0.35 + tone(110.25, t) * 0.4 + tone(174.5, t) * 0.24
+                + tone(185.0, t) * 0.2) * swell
+                + tone(466.0, t) * 0.05 + tone(467.5, t) * 0.05
+        }
+    }
+    let peak: f32 = 0.0001
+    for i in 0..n { peak = std.f32.max(peak, out[i].abs()) }
+    let scale = 0.9 / peak
+    let tail = RATE * 0.012
+    for i in 0..n {
+        let end: f32 = if looped { 1.0 } else { std.f32.min((n - 1 - i).to_f32() / tail, 1.0) }
+        out[i] = out[i] * scale * end
+    }
+}
+
+test "every voice sounds, stays in range, and either ends quiet or loops without a click" {
+    for kind in 0..VOICES {
+        let looped = kind == ORGAN || kind == DARK_CHOIR || kind == BRIGHT_CHOIR || kind == ROOM
+        let n: u64 = if looped { 192000 } else { 48000 }
+        let out: Vec<f32> = Vec.with_capacity(n)
+        for _ in 0..n { out.push(0.0) }
+        voice(mut out, kind)
+        let peak: f32 = 0.0
+        let step: f32 = 0.0
+        for i in 0..n {
+            assert std.f32.is_finite(out[i])
+            peak = std.f32.max(peak, out[i].abs())
+            if i > 0 { step = std.f32.max(step, (out[i] - out[i - 1]).abs()) }
+        }
+        assert peak > 0.8 && peak < 0.91
+        if looped { assert (out[0] - out[n - 1]).abs() <= step * 1.05 } else { assert out[n - 1] == 0.0 }
+    }
+}

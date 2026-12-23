@@ -1,0 +1,93 @@
+namespace bloodmath
+
+pub const ADD: u32 = 0
+pub const MUL: u32 = 1
+pub const SUB: u32 = 2
+pub const DIV: u32 = 3
+
+/// One question. `op` is also the drum row the right answer plays.
+@derive(Copy, Eq, Show)
+pub struct Problem {
+    pub a: i32
+    pub op: u32
+    pub b: i32
+    pub answer: i32
+}
+
+/// SplitMix64: one well-mixed word per input.
+@overflow(wrap)
+priv fn mix(x: u64) -> u64 {
+    let z: u64 = x + 0x9e3779b97f4a7c15
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9
+    z = (z ^ (z >> 27)) * 0x94d049bb133111eb
+    z ^ (z >> 31)
+}
+
+/// A whole number from `lo` to `hi`, both included.
+priv fn between(word: u64, lo: u64, hi: u64) -> i32 { (lo + word % (hi - lo + 1)).to_i32() }
+
+/// The `n`th operation switched on in `ops`; every operation when none is.
+priv fn pick_op(word: u64, ops: u32) -> u32 {
+    let mask: u32 = if ops & 15 == 0 { 15 } else { ops & 15 }
+    let on: u64 = 0
+    for i in 0..4u32 { if (mask >> i) & 1 == 1 { on += 1 } }
+    let left: u64 = word % on
+    for i in 0..4u32 {
+        if (mask >> i) & 1 == 1 {
+            if left == 0 { return i }
+            left -= 1
+        }
+    }
+    ADD
+}
+
+priv fn deal(seed: u64, ops: u32) -> Problem {
+    let op = pick_op(mix(seed), ops)
+    let x = mix(seed ^ 0x51)
+    let y = mix(seed ^ 0xa7)
+    if op == ADD || op == SUB {
+        let a = between(x, 2, 100)
+        let b = between(y, 2, 100)
+        if op == ADD { return Problem { a, op, b, answer: a + b } }
+        return Problem { a: a + b, op, b: a, answer: b }
+    }
+    let a = between(x, 2, 12)
+    let b = between(y, 2, 100)
+    if op == MUL { return Problem { a, op, b, answer: a * b } }
+    Problem { a: a * b, op, b: a, answer: b }
+}
+
+/// Question `index` of a run. The same seed always deals the same run, and no question follows itself.
+pub fn problem(seed: u32, index: u32, ops: u32, prev: Problem) -> Problem {
+    let base = mix((seed.to_u64() << 32) | index.to_u64())
+    for salt in 0..8u64 {
+        let p = deal(mix(base ^ salt), ops)
+        if p != prev { return p }
+    }
+    deal(base, ops)
+}
+
+test "every question is whole, in range and right" (seed: u32, index: u32) {
+    let none = Problem { a: 0, op: 0, b: 0, answer: 0 }
+    let p = problem(seed, index, 15, none)
+    assert p.answer >= 2
+    if p.op == ADD { assert p.a + p.b == p.answer && p.a <= 100 && p.b <= 100 }
+    if p.op == SUB { assert p.a - p.b == p.answer && p.answer <= 100 && p.b <= 100 }
+    if p.op == MUL { assert p.a * p.b == p.answer && p.a <= 12 && p.b <= 100 }
+    if p.op == DIV { assert p.a % p.b == 0 && p.a / p.b == p.answer && p.b <= 12 }
+}
+
+test "only the chosen operations are dealt, and none repeats back to back" {
+    for ops in 1..16u32 {
+        let prev = Problem { a: 0, op: 0, b: 0, answer: 0 }
+        let seen: u32 = 0
+        for i in 0..200u32 {
+            let p = problem(7, i, ops, prev)
+            assert (ops >> p.op) & 1 == 1
+            assert p != prev
+            seen = seen | (1u32 << p.op)
+            prev = p
+        }
+        assert seen == ops
+    }
+}

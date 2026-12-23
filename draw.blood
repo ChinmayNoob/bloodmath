@@ -1,0 +1,242 @@
+namespace bloodmath
+
+pub const CELL_W: u64 = 40
+pub const CELL_H: u64 = 34
+pub const WIDTH: u64 = 320
+pub const HEIGHT: u64 = 136
+
+const BAYER: [u8; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+
+/// Five inks per mood, dark to light: the hall, the key change, and what follows it.
+const INK: [u32; 15] = [
+    0x3d0a15, 0x8c1428, 0xdc1f3a, 0xff7387, 0xfff1ee,
+    0x7d3357, 0xd9608c, 0xff93ae, 0xffc6d3, 0xfff3ec,
+    0x2a0a10, 0x5c0d1b, 0xa01226, 0xd42a42, 0xffb3b3,
+]
+
+/// A surface point facing the viewer: its normal, and whether the shape covers it.
+@derive(Copy)
+priv struct Surface { on: bool, x: f32 = 0.0, y: f32 = 0.0, z: f32 = 0.0 }
+
+priv fn sphere(u: f32, v: f32) -> Surface {
+    let r = u * u + v * v
+    if r >= 1.0 { return Surface { on: false } }
+    Surface { on: true, x: u, y: v, z: (1.0 - r).sqrt() }
+}
+
+/// A ring turned about its upright axis; `turn` is its visible width.
+priv fn ring(u: f32, v: f32, turn: f32) -> Surface {
+    let x = u / turn
+    let r = (x * x + v * v).sqrt()
+    let d = (r - 0.67) / 0.33
+    if d.abs() >= 1.0 || r < 0.01 { return Surface { on: false } }
+    Surface { on: true, x: x / r * d, y: v / r * d, z: (1.0 - d * d).sqrt() }
+}
+
+/// A cymbal: a wide flat plate with a bell on top.
+priv fn plate(u: f32, v: f32, tilt: f32) -> Surface {
+    let y = v - u * tilt
+    let bell = sphere(u / 0.3, (y + 0.17) / 0.2)
+    if bell.on { return bell }
+    let s = sphere(u, y / 0.3)
+    if !s.on { return s }
+    Surface { on: true, x: s.x * 0.55, y: -0.25 + s.y * 0.6, z: 0.75 }
+}
+
+priv fn drop(u: f32, v: f32) -> Surface {
+    if v <= -1.0 || v >= 0.98 { return Surface { on: false } }
+    let k = std.f32.min((v + 1.0) / 1.35, 1.0)
+    let low = (v - 0.35) / 0.63
+    let w: f32 = if v < 0.35 { 0.63 * k * k * (3.0 - 2.0 * k) } else { 0.63 * (1.0 - low * low).sqrt() }
+    if w < 0.02 || u.abs() >= w { return Surface { on: false } }
+    let x = u / w
+    let y: f32 = if v < 0.35 { (k - 1.0) * 0.55 } else { low }
+    let z = std.f32.max(1.0 - x * x - y * y, 0.0).sqrt()
+    Surface { on: true, x, y, z }
+}
+
+priv fn surface(row: u64, u: f32, v: f32, sway: f32) -> Surface {
+    if row == 0 { return sphere(u, v) }
+    if row == 1 { return ring(u, v, 0.86 + 0.14 * sway) }
+    if row == 2 { return plate(u, v, 0.12 * sway) }
+    drop(u, v)
+}
+
+/// Light from the upper left, plus one hard highlight.
+priv fn light(s: Surface, sway: f32) -> f32 {
+    let lx: f32 = -0.46 + 0.1 * sway
+    let shade = std.f32.max(s.x * lx + s.y * -0.6 + s.z * 0.64, 0.0)
+    let shine = std.f32.max(s.x * -0.27 + s.y * -0.37 + s.z * 0.89, 0.0)
+    let s4 = shine * shine * shine * shine
+    let s16 = s4 * s4 * s4 * s4
+    0.14 + shade * 0.62 + s16 * s16 * 0.6
+}
+
+/// 0 for no face, 1 for its dark part, 2 for the light inside. `gape` opens the mouth.
+priv fn face(mood: u32, u: f32, v: f32, look: f32, gape: f32, t: f32) -> u32 {
+    let x = u.abs() - 0.34
+    let y = v - 0.08
+    if mood == 1 {
+        let h: f32 = if (t * 0.41).fract() > 0.95 { 0.05 } else { 0.19 }
+        if x.abs() < 0.12 && y.abs() < h { return if x < 0.0 && y < -0.05 { 2 } else { 1 } }
+        if u.abs() < 0.12 && (v - 0.42).abs() < 0.05 { return 1 }
+        return 0
+    }
+    let side = if u > 0.0 { u - 0.34 } else { u + 0.34 }
+    if (side - look).abs() < 0.075 && (y - 0.02).abs() < 0.075 { return 2 }
+    if x * x + y * y * 0.7 < 0.052 { return 1 }
+    let m = v - 0.55
+    let mw = 0.16 + 0.1 * gape
+    let mh = 0.05 + 0.24 * gape
+    if u * u / (mw * mw) + m * m / (mh * mh) < 1.0 { 1 } else { 0 }
+}
+
+priv fn put(mut px: [u8], at: u64, rgb: u32) {
+    px[at] = ((rgb >> 16) & 255).to_u8()
+    px[at + 1] = ((rgb >> 8) & 255).to_u8()
+    px[at + 2] = (rgb & 255).to_u8()
+    px[at + 3] = 255
+}
+
+/// One pixel of the board, ignored when it falls outside.
+priv fn dot(mut px: [u8], x: i32, y: i32, rgb: u32) {
+    if x < 0 || y < 0 || x >= 320 || y >= 136 { return }
+    put(mut px, (y.to_u64() * WIDTH + x.to_u64()) * 4, rgb)
+}
+
+priv fn grain_at(x: u64, y: u64) -> f32 { (BAYER[(y % 4) * 4 + x % 4].to_f32() + 0.5) / 16.0 }
+
+/// How one solid is lit and what face it wears.
+@derive(Copy)
+priv struct Pose { row: u64, sway: f32, gain: f32, mood: u32, look: f32, gape: f32, t: f32 }
+
+/// Paints one solid centred on `cx, cy`, dithered to its mood's five inks.
+priv fn solid(mut px: [u8], cx: f32, cy: f32, radius: f32, p: Pose) {
+    if radius < 1.5 { return }
+    let tone: u64 = std.num.min(p.mood, 2).to_u64()
+    let reach = radius + 1.0
+    let x0 = std.f32.max(cx - reach, 0.0).to_u64()
+    let x1 = std.f32.min(cx + reach + 1.0, 320.0).to_u64()
+    let y0 = std.f32.max(cy - reach, 0.0).to_u64()
+    let y1 = std.f32.max(std.f32.min(cy + reach + 1.0, 136.0), 0.0).to_u64()
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let u = (x.to_f32() - cx) / radius
+            let v = (y.to_f32() - cy) / radius
+            let s = surface(p.row, u, v, p.sway)
+            if s.on {
+                let at = (y * WIDTH + x) * 4
+                let level = std.f32.clamp((light(s, p.sway) + p.gain) * 5.0 + grain_at(x, y), 0.0, 5.0).floor().to_u64()
+                if level > 0 { put(mut px, at, INK[tone * 5 + level - 1]) }
+                if p.mood > 0 && (p.row == 0 || p.row == 3) {
+                    let drop_face = p.row == 3
+                    let fu = if drop_face { u * 1.35 } else { u }
+                    let fv = if drop_face { (v - 0.3) * 1.35 } else { v }
+                    let f = face(p.mood, fu, fv, p.look, p.gape, p.t)
+                    if f == 1 { put(mut px, at, if p.mood == 1 { 0x2a1626 } else { 0x060203 }) }
+                    if f == 2 { put(mut px, at, if p.mood == 1 { 0xffffff } else { 0xffd9d9 }) }
+                }
+            }
+        }
+    }
+}
+
+/// Paints the drum machine as 320 x 136 RGBA.
+/// `marks` holds each cell's last change: seconds since it was placed, or minus the seconds since it was lost.
+/// `stare`, 0 to 1, turns every face toward the player and opens its mouth.
+pub fn draw(mut px: [u8], board: [u8], springs: [f32], marks: [f32], step: u32, mood: u32, stare: f32, t: f32) {
+    for byte in mut px { byte = 0 }
+    let tone: u64 = std.num.min(mood, 2).to_u64()
+    let dim: u32 = if mood == 1 { 0x8a5672 } else { 0x4a4a4a }
+    let bright: u32 = if mood == 1 { 0xe2bfd2 } else { 0xa0a0a0 }
+    let line = step.to_u64() * CELL_W + 19
+    for y in 0..HEIGHT { if y % 3 == 0 { put(mut px, (y * WIDTH + line) * 4, dim) } }
+    for cell in 0..CELLS {
+        let row = cell / STEPS
+        let col = cell % STEPS
+        let here = col == step.to_u64()
+        let cx = (col * CELL_W).to_f32() + 19.5
+        let cy = (row * CELL_H).to_f32() + 16.5
+        if board[cell] == 0 {
+            for y in row * CELL_H..(row + 1) * CELL_H {
+                for x in col * CELL_W..(col + 1) * CELL_W {
+                    if grain_at(x, y) < (if here { 0.5 } else { 0.25 }) {
+                        let s = surface(row, (x.to_f32() - cx) / 7.5, (y.to_f32() - cy) / 7.5, 0.0)
+                        if s.on { put(mut px, (y * WIDTH + x) * 4, if here { bright } else { dim }) }
+                    }
+                }
+            }
+        }
+    }
+    for cell in 0..CELLS {
+        let row = cell / STEPS
+        let col = cell % STEPS
+        let cx = (col * CELL_W).to_f32() + 19.5
+        let cy = (row * CELL_H).to_f32() + 16.5
+        let mark = marks[cell]
+        let sway = (t * 1.7 + col.to_f32() * 0.8 + row.to_f32()).sin() * (1.0 - stare)
+        let look = std.f32.clamp((step.to_f32() - col.to_f32()) * 0.02, -0.08, 0.08) * (1.0 - stare)
+        let gain: f32 = if board[cell] == 2 { 0.09 } else { 0.0 }
+        let pose = Pose { row, sway, gain, mood, look, gape: stare, t: t + cell.to_f32() * 0.37 }
+        if board[cell] > 0 {
+            let size = std.f32.clamp(springs[cell * 2], 0.0, 1.34)
+            solid(mut px, cx, cy, 12.4 * size, Pose { gain: gain + (size - 1.0) * 0.45, ..pose })
+            if mark > 0.0 && mark < 0.34 {
+                let reach = 9.0 + 17.0 * (mark / 0.34).sqrt()
+                for k in 0..9u64 {
+                    let a = k.to_f32() * 0.698 + cell.to_f32()
+                    let x = (cx + a.cos() * reach).to_i32()
+                    let y = (cy + a.sin() * reach * 0.8 + mark * mark * 90.0).to_i32()
+                    let ink = INK[tone * 5 + 2]
+                    dot(mut px, x, y, ink)
+                    if mark < 0.2 {
+                        dot(mut px, x + 1, y, ink)
+                        dot(mut px, x, y + 1, ink)
+                    }
+                }
+            }
+        } else if mark < 0.0 && mark > -0.5 {
+            let k = -mark / 0.5
+            let fall = k * k * 46.0
+            let end = (cy + fall).to_i32()
+            let y = cy.to_i32()
+            while y < end {
+                if y % 2 == 0 || k < 0.5 { dot(mut px, cx.to_i32(), y, INK[tone * 5 + 1]) }
+                y += 1
+            }
+            solid(mut px, cx, cy + fall, 11.0 * (1.0 - k * 0.65), pose)
+        }
+    }
+}
+
+test "lit cells draw ink, empty ones a few dots, and no state writes out of bounds" {
+    let px: Vec<u8> = Vec.with_capacity(WIDTH * HEIGHT * 4)
+    for _ in 0..WIDTH * HEIGHT * 4 { px.push(0) }
+    let board: [u8; 32] = [0; 32]
+    let springs: [f32; 64] = [0.0; 64]
+    let marks: [f32; 32] = [-9.0; 32]
+    for row in 0..4u64 {
+        board[row * 8] = 1
+        springs[row * 16] = 1.0
+        marks[row * 8] = 0.1
+        board[row * 8 + 7] = 2
+        springs[row * 16 + 14] = 1.34
+        marks[row * 8 + 5] = -0.3
+    }
+    for mood in 0..3u32 {
+        draw(mut px, board, springs, marks, 3, mood, 0.7, 0.4)
+        for row in 0..4u64 {
+            let lit: u64 = 0
+            let faint: u64 = 0
+            for j in 0..CELL_H {
+                for i in 0..CELL_W {
+                    let y = (row * CELL_H + j) * WIDTH
+                    if px[(y + i) * 4 + 3] == 255 { lit += 1 }
+                    if px[(y + CELL_W * 2 + i) * 4 + 3] == 255 { faint += 1 }
+                }
+            }
+            assert lit > 110
+            assert faint > 0 && faint < 60
+        }
+    }
+}

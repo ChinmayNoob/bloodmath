@@ -1,0 +1,73 @@
+namespace bloodmath.web
+
+/// `out` holds the last question as `a, op, b, answer` and receives the next.
+@export("bloodmath_problem")
+pub fn next_problem(seed: u32, index: u32, ops: u32, mut out: [i32]) {
+    let prev = bloodmath.Problem { a: out[0], op: out[1].to_u32(), b: out[2], answer: out[3] }
+    let p = bloodmath.problem(seed, index, ops, prev)
+    out[0] = p.a
+    out[1] = p.op.to_i32()
+    out[2] = p.b
+    out[3] = p.answer
+}
+
+@export("bloodmath_place")
+pub fn place(mut board: [u8], row: u32, groove: u32) -> i32 { bloodmath.place(mut board, row.to_u64(), groove.to_u64()) }
+
+@export("bloodmath_shed")
+pub fn shed(mut board: [u8], groove: u32) -> i32 { bloodmath.shed(mut board, groove.to_u64()) }
+
+@export("bloodmath_bpm")
+pub fn bpm(score: u32) -> f32 { bloodmath.bpm(score) }
+
+@export("bloodmath_tick")
+pub fn tick(mut springs: [f32], board: [u8], dt: f32) { bloodmath.tick(mut springs, board, dt) }
+
+@export("bloodmath_lid")
+pub fn lid(mut state: [f32], to: f32, dt: f32) { bloodmath.lid(mut state, to, dt) }
+
+@export("bloodmath_draw")
+pub fn draw(mut px: [u8], board: [u8], springs: [f32], marks: [f32], step: u32, mood: u32, stare: f32, t: f32) {
+    bloodmath.draw(mut px, board, springs, marks, step, mood, stare, t)
+}
+
+@export("bloodmath_eyes")
+pub fn eyes(mut px: [u8], w: u32, h: u32, open: f32, anger: f32, look_x: f32, look_y: f32, glare: f32, mood: u32) {
+    bloodmath.eyes(mut px, w.to_u64(), h.to_u64(), open, anger, look_x, look_y, glare, mood)
+}
+
+/// The bass note of `bar`, in semitones from A.
+@export("bloodmath_root")
+pub fn root(progression: u32, bar: u32) -> i32 { bloodmath.root(progression.to_u64(), bar.to_u64()) }
+
+@export("bloodmath_chord")
+pub fn chord(progression: u32, bar: u32, k: u32) -> i32 { bloodmath.chord(progression.to_u64(), bar.to_u64(), k.to_u64()) }
+
+/// The tune's note on a sixteenth, or -99 for a rest.
+@export("bloodmath_tune")
+pub fn tune(progression: u32, bar: u32, step: u32, shown: u32) -> i32 {
+    bloodmath.tune(progression.to_u64(), bar.to_u64(), step.to_u64(), shown.to_u64())
+}
+
+@export("bloodmath_section")
+pub fn section(now: u32, held: u32, hits: u32, sweet: u32) -> u32 { bloodmath.next_section(now, held, hits, sweet != 0) }
+
+@export("bloodmath_level")
+pub fn level(section: u32, part: u32) -> f32 { bloodmath.part_level(section, part.to_u64()) }
+
+@export("bloodmath_belongs")
+pub fn belongs(groove: u32, row: u32, step: u32) -> u32 {
+    if bloodmath.belongs(groove.to_u64(), row.to_u64(), step.to_u64()) { 1 } else { 0 }
+}
+
+@export("bloodmath_fill")
+pub fn fill(section: u32, tick: u32) -> f32 { bloodmath.fill(section, tick.to_u64()) }
+
+@export("bloodmath_voice")
+pub fn voice(mut out: [f32], kind: u32) { bloodmath.voice(mut out, kind) }
+
+/// Seconds computer player `level` needs for question `index`, given as `a, op, b, answer`.
+@export("bloodmath_rival")
+pub fn rival(seed: u32, index: u32, level: u32, q: [i32]) -> f32 {
+    bloodmath.rival_time(seed, index, bloodmath.Problem { a: q[0], op: q[1].to_u32(), b: q[2], answer: q[3] }, level)
+}
