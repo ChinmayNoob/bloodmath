@@ -1,0 +1,7 @@
+Package {
+    name: "bloodmath-wall-score"
+    version: "0.1.0"
+    entry: "score.main"
+    deps: [Dep { name: "audio", source: .Blood, caps: [.Fs] }]
+    caps: [.Fs, .Env, .Stdio]
+}

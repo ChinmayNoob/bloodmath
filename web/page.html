@@ -4,7 +4,29 @@
 <meta charset="utf-8">
 <script>if(location.protocol==='http:'&&location.hostname.endsWith('.chinmay.fyi'))location.protocol='https:'</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bloodmath</title>
+<title>Bloodmath | Mental math speed game, solo or 1v1</title>
+<meta name="description" content="A free arithmetic speed game. Every right answer adds a drum to the beat that keeps something asleep. Stop, and it wakes. Play solo or 1v1 online.">
+<link rel="canonical" href="https://bloodmath.chinmay.fyi/">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta name="theme-color" content="#0a0a0a">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Bloodmath">
+<meta property="og:title" content="Bloodmath">
+<meta property="og:description" content="Answer fast. Keep the beat. Don’t wake it. A free mental math speed game, solo or 1v1.">
+<meta property="og:url" content="https://bloodmath.chinmay.fyi/">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://bloodmath.chinmay.fyi/og.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The word BLOODBATH on a black stone wall, its second B slashed out in blood and an M painted above it. Two red eyes look out of the O’s.">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":["VideoGame","WebApplication"],"name":"Bloodmath","url":"https://bloodmath.chinmay.fyi/","image":"https://bloodmath.chinmay.fyi/og.jpg","description":"An arithmetic speed game with a drum machine and something asleep behind it. Every right answer adds a drum to the beat. Stop answering, and it wakes.","genre":["Educational","Rhythm","Horror"],"applicationCategory":"GameApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript and WebAssembly","gamePlatform":"Web browser","playMode":["SinglePlayer","MultiPlayer"],"inLanguage":"en","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"trailer":{"@id":"https://bloodmath.chinmay.fyi/trailer#video"}}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <meta name="claude:search" content="Bloodmath is an arithmetic speed game, like Zetamac crossed with a drum machine and a horror story. You type answers against the clock, every right answer adds a drum to a looping beat, and the beat keeps a huge eye asleep. Play solo, race a computer rival or your own best run, or duel another person live. It is black and crimson, with dithered shapes, choirs and an organ.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sometype+Mono:wght@400;600&display=swap">
 <style>
@@ -48,6 +70,7 @@ p{margin:0}.soft{color:var(--soft)}
 /* home */
 .hero{container-type:size;display:grid;align-content:center;justify-items:center;text-align:center;gap:1.1rem}
 .hero p{max-width:min(34rem,100%);text-wrap:balance}
+.hero a{color:var(--hot);white-space:nowrap}@media (max-height:23rem){.hero a{display:none}}
 h1{position:relative;margin:0;width:min(100cqw,(100cqh - 6.6rem)*1.839);line-height:0}h1 svg{position:relative;width:100%;overflow:visible;will-change:transform}h1 svg.balls{position:absolute;inset:0}
 body[data-shape=wide] .hero p{font-size:1.1rem}
 @container (max-width:15rem) or (max-height:11rem){.hero p{display:none}h1{width:min(100cqw,100cqh*1.839)}}
@@ -113,6 +136,7 @@ h1 .pool{animation:rise 1.5s .1s cubic-bezier(.3,0,.2,1) backwards}h1 .run{anima
 </style>
 </head>
 <body data-state="home" data-mood="0">
+<noscript><p style="padding:2rem;font:1.1rem/1.5 monospace">Bloodmath is an arithmetic speed game that runs in your browser. It needs JavaScript. <a style="color:#f4475f" href="trailer.html">Watch the trailer and see how to play.</a></p></noscript>
 <div id="veil"></div>
 <header>
   <span id="logo" hidden>__SMALL__</span>
@@ -125,8 +149,8 @@ h1 .pool{animation:rise 1.5s .1s cubic-bezier(.3,0,.2,1) backwards}h1 .run{anima
 </header>
 <main id="stage">
   <section id="home">
-    <div class="hero"><h1>__LOGO__</h1>
-    <p>Something sleeps behind the music. Every right answer adds a drum to the beat that keeps it asleep. Stop, and it wakes.</p></div>
+    <div class="hero"><h1><span class="vh">Bloodmath</span>__LOGO__</h1>
+    <p>Something sleeps behind the music. Every right answer adds a drum to the beat that keeps it asleep. Stop, and it wakes. <a href="trailer.html">Watch the trailer</a></p></div>
     <div class="menu">
       <fieldset id="modes" class="seg"><legend class="vh">Opponent</legend></fieldset>
       <div class="set" id="local">

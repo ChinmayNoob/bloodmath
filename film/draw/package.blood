@@ -1,0 +1,6 @@
+Package {
+    name: "bloodmath-wall-draw"
+    version: "0.1.0"
+    entry: "wall.main"
+    caps: [.Fs, .Env, .Stdio]
+}

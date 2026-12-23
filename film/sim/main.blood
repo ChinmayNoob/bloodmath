@@ -1,0 +1,61 @@
+namespace flow
+
+pub const FPS: f32 = 60.0
+const STEPS: u32 = 24
+
+priv fn floats(raw: Vec<u8>) -> Vec<f32> {
+    let n = raw.len() / 4
+    let v: Vec<f32> = Vec.with_capacity(n)
+    for i in 0..n { v.push(std.f32.from_bits(raw[i * 4].to_u32() | (raw[i * 4 + 1].to_u32() << 8) | (raw[i * 4 + 2].to_u32() << 16) | (raw[i * 4 + 3].to_u32() << 24))) }
+    v
+}
+priv fn number(a: str) -> u32 { (std.num.parse_f64(a) ?? 0.0).to_u32() }
+
+/// Rows of the wall kept for the picture at time `t`.
+pub const ROWS: u64 = 720
+
+/// `flow FROM TO DIR`: runs the blood from the start, and saves the depth of every cell in view for frames FROM to TO.
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let a = std.os.args()
+    if a.len() < 3 { return 2 }
+    let from = number(a[0])
+    let to = number(a[1])
+    let edge = floats(std.sys.Fs.read("wall.f32")?)
+    let f = Film.new(edge, 7.0)
+    let all = std.sys.Fs.read("strokes.u8")?
+    let brushes: Vec<Brush> = []
+    // The cross, then the four strokes of the M, each in the direction a hand would pull it.
+    let way: [f32; 14] = [0.45, 0.89, -0.45, 0.89, -0.10, 1.0, 0.52, 0.85, 0.52, -0.85, 0.10, 1.0, 0.0, 1.0]
+    for i in 0..7u64 { brushes.push(Brush.new(all, i, way[i * 2], way[i * 2 + 1])) }
+    // The name is a wall of its own, so it can be run by itself.
+    let first: u32 = if from >= 1080 { 1080 } else { 0 }
+    // It has been bleeding a little while when the picture starts.
+    for k in 0..(if first == 0 { 16 * STEPS } else { 0 }) {
+        pour(mut f, -0.3)
+        f.step(0, ROWS)
+    }
+    for n in first..to {
+        if n == 1080 { f.drown(12.5) }
+        let t = n.to_f32() / FPS
+        if t > 20.2 && t < 21.4 { f.cool(0.20 + 0.8 * std.f32.clamp(t - 20.2, 0.0, 1.0)) }
+        let top = window(t)
+        for k in 0..STEPS {
+            let now = t + k.to_f32() / STEPS.to_f32() / FPS
+            pour(mut f, now)
+            if now >= 18.0 { finish(mut f, brushes, edge, now, 1.0 / STEPS.to_f32() / FPS) }
+            f.step(if top > 60 { top - 60 } else { 0 }, top + ROWS + 60)
+        }
+        if n >= from {
+            let out: Vec<u8> = Vec.with_capacity(W * ROWS * 2)
+            for y in top..top + ROWS {
+                for x in 0..W {
+                    let v = (std.f32.min(f.h[y * W + x], 60.0) * 1000.0).to_u32()
+                    out.push((v & 255).to_u8())
+                    out.push((v >> 8).to_u8())
+                }
+            }
+            std.sys.Fs.write("${a[2]}/$n.h16", out)?
+        }
+    }
+    0
+}

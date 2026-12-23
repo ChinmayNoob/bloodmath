@@ -1,0 +1,90 @@
+namespace wall
+
+priv fn ease(a: f32, b: f32, t: f32) -> f32 {
+    let k = sat((t - a) / (b - a))
+    k * k * k * (k * (k * 6.0 - 15.0) + 10.0)
+}
+/// The row of the wall the camera looks at. Must match sim/score.blood.
+pub fn track(t: f32) -> f32 {
+    190.0 + 125.0 * ease(1.2, 3.0, t) + 430.0 * ease(4.35, 5.9, t) + 425.0 * ease(6.3, 7.9, t) + 425.0 * ease(8.3, 9.9, t)
+        + 460.0 * ease(13.6, 15.7, t) + (if t >= 18.0 { 1000.0 } else { 0.0 })
+}
+pub fn window(t: f32) -> u64 { std.f32.clamp(track(t) - 360.0, 0.0, (H - ROWS).to_f32()).to_u64() }
+
+/// 1 when something lands at `at`, gone soon after.
+priv fn since(at: f32, rate: f32, t: f32) -> f32 { if t < at { 0.0 } else { ((at - t) * rate).exp() } }
+
+/// Every hit that shakes the frame, and how hard.
+const HITS: [f32; 14] = [4.0, 0.55, 6.0, 0.45, 8.0, 0.5, 14.0, 0.5, 15.0, 0.6, 16.0, 1.0, 16.5, 1.0]
+
+const LATE: [f32; 18] = [18.0, 1.3, 20.0, 0.75, 20.5, 0.75, 21.0, 0.35, 21.25, 0.35, 21.5, 0.35, 21.75, 0.45, 22.0, 0.8, 24.5, 0.25]
+
+/// The name: one locked frame.
+priv fn title(t: f32) -> Shot {
+    let kick: f32 = 0.0
+    let push: f32 = 0.0
+    let hot: f32 = 0.0
+    for i in 0..9u64 {
+        let at = LATE[i * 2]
+        if t >= at && t < at + 1.6 {
+            let e = LATE[i * 2 + 1] * ((at - t) * 8.5).exp()
+            kick += 6.0 * e * ((t - at) * 82.0).cos()
+            push += 20.0 * e
+            hot += LATE[i * 2 + 1] * ((at - t) * 4.5).exp()
+        }
+    }
+    let mood = Mood { key: 1.0 * (1.0 - 0.45 * ease(23.5, 24.3, t)), hot: std.f32.min(hot, 1.0) * 0.8, flood: 1.0 - ease(18.9, 19.7, t), open: ease(24.46, 24.60, t) * (1.0 - ease(25.55, 25.61, t) + ease(25.67, 25.74, t)), struck: ease(20.0, 20.6, t), t }
+    Shot { x: 480.0 + kick * 0.35, y: 2885.0 + kick, wide: 946.0 - 26.0 * ease(18.0, 25.5, t) - push, lean: 0.08, blur: 5.0, roll: 0.0006 * kick, fade: 1.0 - ease(26.4, 26.9, t), mood }
+}
+
+/// The cursor waits where the answer goes, and blinks with the beat until something is typed there.
+priv fn waiting(t: f32) -> P {
+    let slot: [f32; 16] = [3.0, 3.70, 706.0, 316.0, 5.25, 5.70, 772.0, 752.0, 7.25, 7.68, 804.0, 1180.0, 9.85, 12.50, 902.0, 1602.0]
+    for i in 0..4u64 {
+        if t >= slot[i * 4] && t < slot[i * 4 + 1] {
+            let lit: f32 = if (t * 2.0).fract() < 0.55 || t < slot[i * 4] + 0.2 { 1.0 } else { 0.0 }
+            return p3(lit * (if t > 11.8 { 0.55 + 0.45 * dice((t * 30.0).to_i32(), 3) } else { 1.0 }), slot[i * 4 + 2], slot[i * 4 + 3])
+        }
+    }
+    p3(0.0, 0.0, 0.0)
+}
+
+pub fn shot(t: f32) -> Shot {
+    if t >= 18.0 { return title(t) }
+    let wide = 330.0 + 590.0 * ease(1.0, 3.1, t) - 40.0 * ease(3.0, 4.0, t) + 40.0 * since(4.0, 7.0, t) + 40.0 * ease(4.4, 5.8, t)
+        - 90.0 * ease(10.0, 13.4, t) + 110.0 * ease(13.7, 15.6, t) - 50.0 * ease(15.8, 17.4, t)
+    let x = 150.0 + 330.0 * ease(1.0, 3.0, t) + 40.0 * ease(10.0, 13.4, t) - 40.0 * ease(13.7, 15.6, t)
+    let kick: f32 = 0.0
+    let push: f32 = 0.0
+    let hot: f32 = 0.0
+    for i in 0..7u64 {
+        let at = HITS[i * 2]
+        if t >= at && t < at + 1.6 {
+            let e = HITS[i * 2 + 1] * ((at - t) * 8.5).exp()
+            kick += 5.5 * e * ((t - at) * 82.0).cos()
+            push += 22.0 * e
+            hot += HITS[i * 2 + 1] * ((at - t) * 4.5).exp()
+        }
+    }
+    if t >= 17.0 && t < 18.6 { let e = ((17.0 - t) * 8.5).exp()
+        kick += 6.5 * e * ((t - 17.0) * 82.0).cos()
+        push += 26.0 * e
+        hot += ((17.0 - t) * 4.5).exp() }
+    let wake = ease(13.9, 14.9, t)
+    let dim = ease(11.7, 12.62, t) * (1.0 - wake)
+    let struck: f32 = if t >= 15.0 { 15.0 } else { 14.0 }
+    let c = waiting(t)
+    let mood = Mood {
+        caret: c.x
+        caret_x: c.y
+        caret_y: c.z
+        key: (0.75 * ease(-0.5, 0.9, t) + 0.12) * (1.0 - 0.985 * dim) * (1.0 - 0.45 * wake) + 0.35 * std.f32.min(hot, 1.0) * wake
+        rake: wake * (0.62 + 0.3 * std.f32.min(hot, 1.0))
+        shiver: if t >= 14.0 && t < 16.0 { 1.0 } else { 0.0 }
+        age: if t >= 14.0 { t - struck } else { 0.0 }
+        dry: dim * 0.8
+        hot: std.f32.min(hot, 1.2)
+        t
+    }
+    Shot { x: x + kick * 0.35, y: track(t) + kick, wide: wide - push, roll: -0.045 + 0.03 * ease(0.0, 3.5, t) + 0.0008 * kick, lean: 0.30 - 0.12 * ease(1.0, 3.0, t), blur: 11.0 + 9.0 * (1.0 - ease(1.0, 2.8, t)), mood }
+}

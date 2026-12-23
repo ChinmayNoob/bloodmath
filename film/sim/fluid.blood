@@ -1,0 +1,250 @@
+namespace flow
+
+/// The wall, in cells. One cell is a little under two pixels of the finished picture.
+pub const W: u64 = 960
+pub const H: u64 = 3280
+/// Below this row stand the raised letters of the name.
+pub const BATH: u64 = 2560
+const N: u64 = W * H
+
+const G: f32 = 0.020
+const THICK: f32 = 0.20
+const SKIN: f32 = 0.14
+
+/// Blood on a wall: how deep it lies in each cell and how fast it crosses each cell's edges.
+pub struct Film {
+    pub h: Vec<f32>
+    ux: Vec<f32>
+    uy: Vec<f32>
+    /// The wall's own height; carving is below zero.
+    pub b: Vec<f32>
+    /// How much of its weight pulls along the wall here. Inside a trough it mostly stays put.
+    pull: Vec<f32>
+    /// How deep blood must bulge before it wets the next dry cell.
+    grip: Vec<f32>
+    /// How unwilling it is to run here: fresh blood is low, a clot is high.
+    pub clot: Vec<f32>
+    p: Vec<f32>
+    k: Vec<f32>
+    /// Which way is down: 1 as usual, less than 0 when it runs uphill.
+    pub down: f32
+}
+
+priv fn s(x: f32) -> simd<f32, 8> { std.simd.f32x8.splat(x) }
+priv fn at(v: [f32], i: u64) -> simd<f32, 8> { std.simd.f32x8.load_slice(v, i) }
+
+pub fn zeros(n: u64) -> Vec<f32> {
+    let v: Vec<f32> = Vec.with_capacity(n)
+    for _ in 0..n { v.push(0.0) }
+    v
+}
+@overflow(wrap)
+priv fn dice(x: i32, y: i32) -> f32 {
+    let h: u32 = x.to_u32() * 0x9e3779b1 + y.to_u32() * 0x85ebca77
+    h = (h ^ (h >> 15)) * 0xc2b2ae3d
+    h = (h ^ (h >> 13)) * 0x27d4eb2f
+    ((h ^ (h >> 16)) >> 8).to_f32() / 16777216.0
+}
+/// Smooth noise, 0 to 1, with bumps about one unit wide.
+pub fn cloud(x: f32, y: f32) -> f32 {
+    let ix = x.floor()
+    let iy = y.floor()
+    let u = x - ix
+    let v = y - iy
+    let a = u * u * (3.0 - 2.0 * u)
+    let b = v * v * (3.0 - 2.0 * v)
+    let i = ix.to_i32()
+    let j = iy.to_i32()
+    (dice(i, j) * (1.0 - a) + dice(i + 1, j) * a) * (1.0 - b) + (dice(i, j + 1) * (1.0 - a) + dice(i + 1, j + 1) * a) * b
+}
+priv fn ramp(a: f32, b: f32, x: f32) -> f32 {
+    let k = std.f32.clamp((x - a) / (b - a), 0.0, 1.0)
+    k * k * (3.0 - 2.0 * k)
+}
+
+/// Builds the wall from the distance of every cell to the nearest carved edge.
+pub fn Film.new(edge: [f32], depth: f32) -> Film {
+    let f = Film { h: zeros(N), ux: zeros(N), uy: zeros(N), b: zeros(N), pull: zeros(N), grip: zeros(N), clot: zeros(N), p: zeros(N), k: zeros(N), down: 1.0 }
+    for y in 0..H {
+        for x in 0..W {
+            let i = y * W + x
+            let fx = x.to_f32()
+            let fy = y.to_f32()
+            let c = ramp(-1.0, 6.5, edge[i])
+            f.clot[i] = THICK
+            let rough = (cloud(fx * 0.055, fy * 0.040) - 0.5) * 1.1 + (cloud(fx * 0.21 + 9.0, fy * 0.17) - 0.5) * 0.35
+            if y >= BATH {
+                f.b[i] = rough * 0.7 + 5.0 * ramp(-1.6, 2.2, edge[i])
+                f.pull[i] = 1.0
+                f.grip[i] = 0.35 + 1.6 * cloud(fx * 0.05 + 11.0, fy * 0.004) + 0.4 * cloud(fx * 0.3, fy * 0.13 + 7.0)
+                continue
+            }
+            f.b[i] = rough * (1.0 - 0.7 * c) - depth * c
+            f.pull[i] = 1.0 - 0.955 * ramp(-2.0, 4.0, edge[i])
+// Blood follows the way others have run: thin wandering tracks that wet easily, with stubborn stone between them.
+            let wander = fx + 26.0 * (cloud(fy * 0.011, 3.0) - 0.5) + 9.0 * (cloud(fx * 0.02, fy * 0.045) - 0.5)
+            let track = cloud(wander * 0.052 + 11.0, fy * 0.0016)
+            let hold = 0.45 + 3.4 * ramp(0.30, 0.62, track) + 0.7 * cloud(fx * 0.3, fy * 0.13 + 7.0)
+            f.grip[i] = hold * (1.0 - 0.95 * ramp(-1.0, 1.5, edge[i])) + 0.02
+        }
+    }
+    f
+}
+
+/// Moves the blood in rows `y0..y1` by one step.
+pub fn Film.step(mut f: Film, y0: u64, y1: u64) {
+    let from = std.num.max(y0, 2)
+    let to = std.num.min(y1, H - 2)
+    let zero = s(0.0)
+    // Pressure: the height of its surface, less the pull of its own skin.
+    for y in from - 1..to + 1 {
+        let i = y * W + 8
+        while i < y * W + W - 8 {
+            let h = at(f.h, i)
+            let c = at(f.b, i) + h
+            let around = at(f.b, i - 1) + at(f.h, i - 1) + at(f.b, i + 1) + at(f.h, i + 1) + at(f.b, i - W) + at(f.h, i - W) + at(f.b, i + W) + at(f.h, i + W)
+            let lap = std.simd.f32x8.clamp(around - c * s(4.0), -2.0, 2.0)
+            let wet = std.simd.f32x8.min(h * s(1.5), s(1.0))
+            std.simd.f32x8.store_slice(c - lap * s(SKIN) * wet, mut f.p, i)
+            i += 8
+        }
+    }
+    let g = s(G)
+    for y in from..to {
+        let i = y * W + 8
+        while i < y * W + W - 8 {
+            let ha = at(f.h, i)
+            let ba = at(f.b, i)
+            let pa = at(f.p, i)
+            let ca = ba + ha
+            let thick = at(f.clot, i)
+            // Across.
+            let hb = at(f.h, i + 1)
+            let bb = at(f.b, i + 1)
+            let u = at(f.ux, i) + g * (pa - at(f.p, i + 1))
+            let sill = std.simd.f32x8.max(ba, bb)
+            let right = u > zero
+            let d = std.simd.f32x8.max(std.simd.f32x8.select(right, ca, bb + hb) - sill, zero)
+            let ahead = std.simd.f32x8.select(right, hb, ha)
+            let need = std.simd.f32x8.select(ahead < s(0.03), at(f.grip, i), zero)
+            let v = u * (d * d) / (d * d + thick)
+            std.simd.f32x8.store_slice(std.simd.f32x8.select(d > need, std.simd.f32x8.clamp(v, -0.45, 0.45), zero), mut f.ux, i)
+            // Down.
+            let hc = at(f.h, i + W)
+            let bc = at(f.b, i + W)
+            let q = at(f.uy, i) + g * (pa - at(f.p, i + W)) + s(0.0165 * f.down) * at(f.pull, i)
+            let sill2 = std.simd.f32x8.max(ba, bc)
+            let fall = q > zero
+            let e = std.simd.f32x8.max(std.simd.f32x8.select(fall, ca, bc + hc) - sill2, zero)
+            let below = std.simd.f32x8.select(fall, hc, ha)
+            let need2 = std.simd.f32x8.select(below < s(0.03), at(f.grip, i), zero)
+            let r = q * (e * e) / (e * e + thick)
+            std.simd.f32x8.store_slice(std.simd.f32x8.select(e > need2, std.simd.f32x8.clamp(r, -0.45, 0.45), zero), mut f.uy, i)
+            i += 8
+        }
+    }
+    // No cell may give more than it holds. `p` and `k` now carry the flow across each edge.
+    for y in from..to {
+        let i = y * W + 8
+        while i < y * W + W - 8 {
+            let ha = at(f.h, i)
+            let ca = at(f.b, i) + ha
+            let u = at(f.ux, i)
+            let q = at(f.uy, i)
+            let bx = at(f.b, i + 1)
+            let by = at(f.b, i + W)
+            let dx = std.simd.f32x8.max(std.simd.f32x8.select(u > zero, ca, bx + at(f.h, i + 1)) - std.simd.f32x8.max(at(f.b, i), bx), zero)
+            let dy = std.simd.f32x8.max(std.simd.f32x8.select(q > zero, ca, by + at(f.h, i + W)) - std.simd.f32x8.max(at(f.b, i), by), zero)
+            let cap = s(0.24)
+            let fx = std.simd.f32x8.min(std.simd.f32x8.max(u * dx, zero - at(f.h, i + 1) * cap), ha * cap)
+            let fy = std.simd.f32x8.min(std.simd.f32x8.max(q * dy, zero - at(f.h, i + W) * cap), ha * cap)
+            std.simd.f32x8.store_slice(fx, mut f.p, i)
+            std.simd.f32x8.store_slice(fy, mut f.k, i)
+            i += 8
+        }
+    }
+    for y in from + 1..to - 1 {
+        let i = y * W + 16
+        while i < y * W + W - 16 {
+            let h = at(f.h, i) - at(f.p, i) + at(f.p, i - 1) - at(f.k, i) + at(f.k, i - W)
+            std.simd.f32x8.store_slice(std.simd.f32x8.max(h, zero), mut f.h, i)
+            i += 8
+        }
+    }
+}
+
+/// Lets `rate` cells of blood in through a soft round opening each step.
+pub fn Film.bleed(mut f: Film, x: f32, y: f32, r: f32, rate: f32) {
+    let n = (r + 1.0).to_i32()
+    let total = r * r * 1.5708
+    for j in -n..n + 1 {
+        for i in -n..n + 1 {
+            let d = (i * i + j * j).to_f32() / (r * r)
+            if d >= 1.0 { continue }
+            let px = x.to_i32() + i
+            let py = y.to_i32() + j
+            if px < 16 || py < 4 || px >= W.to_i32() - 16 || py >= H.to_i32() - 4 { continue }
+            f.h[py.to_u64() * W + px.to_u64()] += rate * (1.0 - d) / total
+        }
+    }
+}
+
+/// The whole lower wall goes under.
+pub fn Film.drown(mut f: Film, deep: f32) {
+    for y in BATH..H {
+        for x in 16..W - 16 {
+            let fx = x.to_f32()
+            let fy = y.to_f32()
+            f.h[y * W + x] = deep - f.b[y * W + x] + 2.4 * (cloud(fx * 0.012, fy * 0.010) - 0.5)
+        }
+    }
+}
+/// Bone is waxy and lets the last film go; stone keeps it longer. What reaches the bottom is gone.
+pub fn Film.shed(mut f: Film, edge: [f32], much: f32) {
+    for y in BATH..H {
+        for x in 16..W - 16 {
+            let i = y * W + x
+            if y > H - 12 { f.h[i] = 0.0 }
+            let h = f.h[i]
+            if h > 0.0 && h < 1.5 && f.clot[i] < 10.0 { f.h[i] = std.f32.max(h - much * (if edge[i] > 0.0 { 1.0 } else { 0.20 }), 0.0) }
+        }
+    }
+}
+
+/// One loaded brush stroke: which cells it covers and where it starts and ends.
+pub struct Brush { pub mask: Vec<u8>, dx: f32, dy: f32, lo: f32, hi: f32 }
+pub fn Brush.new(all: [u8], which: u64, dx: f32, dy: f32) -> Brush {
+    let n = W * (H - BATH)
+    let b = Brush { mask: Vec.with_capacity(n), dx, dy, lo: 1.0e9, hi: -1.0e9 }
+    for i in 0..n {
+        let m = all[which * n + i]
+        b.mask.push(m)
+        if m > 128 {
+            let u = (i % W).to_f32() * dx + (i / W).to_f32() * dy
+            b.lo = std.f32.min(b.lo, u)
+            b.hi = std.f32.max(b.hi, u)
+        }
+    }
+    b
+}
+/// Drags the brush from `k0` to `k1` of its way. It starts loaded and runs dry, so its hairs show at the end.
+pub fn Film.stroke(mut f: Film, b: Brush, k0: f32, k1: f32, load: f32) {
+    for i in 0..b.mask.len() {
+        let m = b.mask[i]
+        if m < 40 { continue }
+        let x = (i % W).to_f32()
+        let y = (i / W).to_f32()
+        let k = (x * b.dx + y * b.dy - b.lo) / (b.hi - b.lo)
+        if k < k0 || k >= k1 { continue }
+        let across = x * b.dy - y * b.dx
+        let hair = cloud(across * 0.34, k * 2.0) * 0.6 + cloud(across * 0.9 + 5.0, k * 3.0) * 0.4
+        let left = load * (1.15 - 0.55 * k) * (0.35 + 1.15 * hair)
+        if m > 128 { f.clot[BATH * W + i] = 90.0 }
+        f.h[BATH * W + i] = std.f32.max(f.h[BATH * W + i], left * m.to_f32() / 255.0)
+    }
+}
+
+/// Fresh blood slows as it cools: everything that has not clotted yet gets this unwilling.
+pub fn Film.cool(mut f: Film, to: f32) {
+    for i in BATH * W..N { if f.clot[i] < 10.0 { f.clot[i] = to } }
+}

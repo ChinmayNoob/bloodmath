@@ -10,6 +10,7 @@ const HOSTS = /^(bloodmath\.chinmay\.fyi|bloodmath\.chinmaypvt04\.workers\.dev|c
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/trailer.mp4') return part(request, env);
     if (url.pathname !== '/arena') return env.ASSETS.fetch(request);
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('This address is for the game.', { status: 426 });
     let from = '';
@@ -18,6 +19,22 @@ export default {
     return env.ARENA.get(env.ARENA.idFromName('arena')).fetch(request);
   },
 };
+
+// Safari plays a video only from a server that can send part of a file, and Cloudflare's static files cannot.
+async function part(request, env) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
+  const whole = await env.ASSETS.fetch(new Request(request.url)), headers = new Headers(whole.headers), head = request.method === 'HEAD';
+  if (whole.status !== 200) return whole;
+  headers.set('Accept-Ranges', 'bytes');
+  const want = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('Range') ?? ''), same = request.headers.get('If-Range');
+  if (!want || (!want[1] && !want[2]) || (same && same !== headers.get('ETag'))) return new Response(head ? null : whole.body, { headers });
+  const file = await whole.arrayBuffer(), size = file.byteLength;
+  const from = want[1] ? +want[1] : Math.max(0, size - want[2]), to = want[1] && want[2] ? Math.min(+want[2], size - 1) : size - 1;
+  if (from > to) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
+  headers.set('Content-Range', `bytes ${from}-${to}/${size}`);
+  headers.set('Content-Length', to - from + 1);
+  return new Response(head ? null : file.slice(from, to + 1), { status: 206, headers });
+}
 
 const clean = s => String(s ?? '').replace(/[^\p{L}\p{N} _.'-]/gu, '').trim().slice(0, 16) || 'Player';
 const whole = (v, top) => Number.isInteger(v) && v >= 0 ? Math.min(v, top) : 0;

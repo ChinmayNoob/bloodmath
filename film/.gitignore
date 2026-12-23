@@ -1,0 +1,11 @@
+out/
+.blood/
+*.f32
+*.u8
+*.rgba
+glyphs.json
+*.mp4
+sim/carved.blood
+score/sound.blood
+score/tune.blood
+score/score.bin

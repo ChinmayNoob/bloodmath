@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
+  <url><loc>https://bloodmath.chinmay.fyi/</loc><lastmod>2026-12-23</lastmod></url>
+  <url>
+    <loc>https://bloodmath.chinmay.fyi/trailer</loc><lastmod>2026-12-23</lastmod>
+    <video:video>
+      <video:thumbnail_loc>https://bloodmath.chinmay.fyi/trailer.jpg</video:thumbnail_loc>
+      <video:title>Bloodmath trailer</video:title>
+      <video:description>One stream of blood runs down a wall of carved sums. Every answer adds a drum, until nobody answers.</video:description>
+      <video:content_loc>https://bloodmath.chinmay.fyi/trailer.mp4</video:content_loc>
+      <video:duration>27</video:duration>
+      <video:publication_date>2026-12-23</video:publication_date>
+    </video:video>
+  </url>
+</urlset>

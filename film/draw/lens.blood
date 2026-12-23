@@ -1,0 +1,106 @@
+namespace wall
+
+/// Where the camera is, and the light it sees by.
+@derive(Copy)
+pub struct Shot {
+    pub x: f32
+    pub y: f32
+    /// Cells of wall across the frame.
+    pub wide: f32
+    pub roll: f32 = 0.0
+    pub lean: f32 = 0.22
+    pub focus: f32 = 0.0
+    pub blur: f32 = 9.0
+    pub fade: f32 = 1.0
+    pub mood: Mood
+}
+
+priv fn soften(mut a: Vec<f32>, w: u64, h: u64, r: u64) {
+    let tmp = zeros(w * h)
+    for pass in 0..4u32 {
+        let across = pass % 2 == 0
+        let n = if across { w } else { h }
+        let m = if across { h } else { w }
+        let step: u64 = if across { 1 } else { w }
+        let jump: u64 = if across { w } else { 1 }
+        let k = 1.0 / (2 * r + 1).to_f32()
+        for j in 0..m {
+            let o = j * jump
+            let sum: f32 = a[o] * r.to_f32()
+            for i in 0..r { sum += a[o + std.num.min(i, n - 1) * step] }
+            for i in 0..n {
+                sum += a[o + std.num.min(i + r, n - 1) * step]
+                tmp[o + i * step] = sum * k
+                sum -= a[o + (if i >= r { i - r } else { 0 }) * step]
+            }
+        }
+        for i in 0..w * h { a[i] = tmp[i] }
+    }
+}
+priv fn film(x: f32) -> f32 { sat(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14)) }
+
+/// Lens and film: soft edges, bloom, vignette, grain. Answers 8-bit RGB.
+pub fn develop(rgb: Vec<f32>, soft: Vec<f32>, w: u64, h: u64, s: Shot, seed: f32) -> Vec<u8> {
+    let n = w * h
+    let scale = w.to_f32() / 1920.0
+    let lens = zeros(n * 3)
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x
+            let reach = soft[i] * scale
+            let r: f32 = rgb[i * 3]
+            let g: f32 = rgb[i * 3 + 1]
+            let b: f32 = rgb[i * 3 + 2]
+            if reach > 0.6 {
+                let sum: f32 = 1.0
+                let spin = dice(x.to_i32(), y.to_i32()) * 6.28
+                for k in 1..26u32 {
+                    let q = (k.to_f32() / 25.0).sqrt() * reach
+                    let a = k.to_f32() * 2.39996 + spin
+                    let sx = std.f32.clamp(x.to_f32() + a.cos() * q + 0.5, 0.0, w.to_f32() - 1.0).to_u64()
+                    let sy = std.f32.clamp(y.to_f32() + a.sin() * q + 0.5, 0.0, h.to_f32() - 1.0).to_u64()
+                    let j = (sy * w + sx) * 3
+                    r += std.f32.min(rgb[j], 6.0)
+                    g += std.f32.min(rgb[j + 1], 6.0)
+                    b += std.f32.min(rgb[j + 2], 6.0)
+                    sum += 1.0
+                }
+                r = r / sum
+                g = g / sum
+                b = b / sum
+            }
+            lens[i * 3] = r
+            lens[i * 3 + 1] = g
+            lens[i * 3 + 2] = b
+        }
+    }
+    let bw = w / 4
+    let bh = h / 4
+    let glow: [Vec<f32>; 3] = [zeros(bw * bh), zeros(bw * bh), zeros(bw * bh)]
+    for c in 0..3u64 {
+        for y in 0..bh {
+            for x in 0..bw {
+                let v: f32 = 0.0
+                for j in 0..4u64 { for i in 0..4u64 { v += std.f32.min(lens[((y * 4 + j) * w + x * 4 + i) * 3 + c], 5.0) } }
+                glow[c][y * bw + x] = std.f32.max(v / 16.0 - 0.30, 0.0)
+            }
+        }
+        soften(mut glow[c], bw, bh, (3.0 * scale + 0.6).to_u64())
+    }
+    let out: Vec<u8> = Vec.with_capacity(n * 3)
+    for y in 0..h {
+        let ny = (y.to_f32() / h.to_f32() - 0.5) * 2.0
+        for x in 0..w {
+            let nx = (x.to_f32() / w.to_f32() - 0.5) * 2.0
+            let rr = nx * nx * 0.75 + ny * ny * 0.55
+            let vig = std.f32.max(1.0 - 0.30 * rr * rr - 0.42 * rr, 0.05)
+            let grain = (dice(x.to_i32() + (seed * 137.0).to_i32(), y.to_i32() + (seed * 59.0).to_i32()) - 0.5) * 0.022
+            let bi = std.num.min(y / 4, bh - 1) * bw + std.num.min(x / 4, bw - 1)
+            for c in 0..3u64 {
+                let v = film((lens[(y * w + x) * 3 + c] + glow[c][bi] * 0.32) * vig * 1.6 * s.fade).pow(0.4545)
+                out.push((sat(v + grain * (0.3 + v)) * 255.0 + 0.5).to_u8())
+            }
+        }
+    }
+    out
+}

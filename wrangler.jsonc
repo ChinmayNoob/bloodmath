@@ -1,9 +1,9 @@
 {
-  // One Worker: the built page in docs/, and the 1v1 server at /arena.
+  // One Worker: the built pages in docs/, the 1v1 server at /arena, and the trailer, which needs partial requests.
   "name": "bloodmath",
   "main": "server/arena.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./docs", "binding": "ASSETS", "run_worker_first": ["/arena"] },
+  "assets": { "directory": "./docs", "binding": "ASSETS", "run_worker_first": ["/arena", "/trailer.mp4"], "not_found_handling": "404-page" },
   "durable_objects": { "bindings": [{ "name": "ARENA", "class_name": "Arena" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Arena"] }],
   "routes": [{ "pattern": "bloodmath.chinmay.fyi", "custom_domain": true }],

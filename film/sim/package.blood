@@ -1,0 +1,6 @@
+Package {
+    name: "bloodmath-wall-sim"
+    version: "0.1.0"
+    entry: "flow.main"
+    caps: [.Fs, .Env, .Stdio]
+}

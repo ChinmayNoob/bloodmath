@@ -8,6 +8,10 @@ Type the answer, get the next question. Every right answer adds a drum to a loop
 
 **Play:** https://bloodmath.chinmay.fyi
 
+[![Watch the trailer](docs/trailer.jpg)](https://bloodmath.chinmay.fyi/trailer)
+
+[Watch the 27-second trailer](https://bloodmath.chinmay.fyi/trailer)
+
 ![Laptop, phone and sideways phone](screens/layouts.png)
 
 ## Modes
@@ -28,9 +32,11 @@ The game core is written in [Blood](https://github.com/anomalyco/blood) and comp
 | `draw.blood`, `eye.blood` | The drum machine and the creature |
 | `web.blood` | What the page can call |
 | `web/page.html` | Layout, input, audio scheduling and online play |
-| `server/arena.js`, `wrangler.jsonc` | The 1v1 server and its Cloudflare settings |
+| `server/arena.js`, `wrangler.jsonc` | The 1v1 server and its Cloudflare settings. It also sends the trailer in parts, which Safari needs |
 | `logo-source/draw.py` | Draws `logo.svg` |
 | `docs/index.html` | The built game, one self-contained page |
+| `docs/` (everything else) | Trailer page, icons, share picture, manifest, sitemap and 404 page, edited by hand |
+| `film/` | The source of the trailer |
 
 ## Build
 
@@ -57,6 +63,10 @@ Players meet on the game's own server. It pairs whoever has waited longest, give
 
 If the server cannot be reached, the page falls back to two public MQTT relays, [EMQX](https://www.emqx.com/en/mqtt/public-mqtt5-broker) and [HiveMQ](https://www.hivemq.com/mqtt/public-mqtt-broker/). There, nicknames and scores travel unencrypted between players' browsers, and scores are not checked.
 
+## The trailer
+
+The film in `film/` is made with Blood too. `sim/` runs blood down a carved wall as a real liquid film, `draw/` lights and photographs it, and `score/` plays the soundtrack on the game's own instruments. `film/build.sh` makes the whole video. It needs Node 22, ffmpeg and Playwright's headless Chrome as well as Blood, about 8 GB of disk, and roughly 40 minutes.
+
 ## Credits
 
-Lettering is based on [Anton](https://fonts.google.com/specimen/Anton), and the text is set in [Sometype Mono](https://fonts.google.com/specimen/Sometype+Mono), both under the SIL Open Font License. The question format follows [Zetamac](https://arithmetic.zetamac.com).
+Lettering is based on [Anton](https://fonts.google.com/specimen/Anton), and the text is set in [Sometype Mono](https://fonts.google.com/specimen/Sometype+Mono), both under the SIL Open Font License. The trailer is set in Libre Caslon Condensed and JetBrains Mono, under the same license, and takes its lettering style and impact sounds from the ember style in [vid-gen-skills](https://github.com/ChinmayNoob/vid-gen-skills). The question format follows [Zetamac](https://arithmetic.zetamac.com).
