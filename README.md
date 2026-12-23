@@ -6,7 +6,7 @@ An arithmetic speed game with a drum machine and something asleep behind it.
 
 Type the answer, get the next question. Every right answer adds a drum to a looping beat, and the beat keeps the thing asleep. Stop answering, and it wakes.
 
-**Play:** https://chinmaynoob.github.io/bloodmath/
+**Play:** https://bloodmath.chinmaypvt04.workers.dev
 
 ![Laptop, phone and sideways phone](screens/layouts.png)
 
@@ -28,6 +28,7 @@ The game core is written in [Blood](https://github.com/anomalyco/blood) and comp
 | `draw.blood`, `eye.blood` | The drum machine and the creature |
 | `web.blood` | What the page can call |
 | `web/page.html` | Layout, input, audio scheduling and online play |
+| `server/arena.js`, `wrangler.jsonc` | The 1v1 server and its Cloudflare settings |
 | `logo-source/draw.py` | Draws `logo.svg` |
 | `docs/index.html` | The built game, one self-contained page |
 
@@ -38,18 +39,21 @@ Needs [Blood](https://github.com/anomalyco/blood) 0.0.19, `wasm-ld` and Python 3
 ```sh
 blood pkg lock
 blood test
-./build.sh        # writes docs/index.html
+./build.sh        # writes docs/index.html and server/bloodmath.wasm
+npx wrangler dev  # the game and its server at http://localhost:8787
 ```
 
-Open `docs/index.html` in a browser, or serve the `docs` folder.
+Solo and computer games also work by opening `docs/index.html` directly.
+
+## Deploy
+
+`npx wrangler deploy` puts the page and the 1v1 server on Cloudflare as one Worker. The server needs one Durable Object, which the free plan includes, with daily limits. On another account, change `ARENA` in `web/page.html` and `HOSTS` in `server/arena.js` to your own address.
 
 ## Online play
 
-There is no game server. Players find each other through two public MQTT relays, [EMQX](https://www.emqx.com/en/mqtt/public-mqtt5-broker) and [HiveMQ](https://www.hivemq.com/mqtt/public-mqtt-broker/), and every message goes through both so either can fail.
+Players meet on the game's own server. It pairs whoever has waited longest, gives both the same questions, and keeps the score. It runs the same Blood code as the game, so it checks every answer itself, and it caps how fast anyone can score. It stores nothing: a player exists only while their page is connected.
 
-- Nicknames and scores pass through those relays unencrypted. Players never see each other's IP address.
-- Scores are reported by each player's own browser, so a determined cheat can lie.
-- The relays are free test services with no uptime promise. To use your own MQTT broker, change `RELAYS` and `APP` in `web/page.html` and rebuild.
+If the server cannot be reached, the page falls back to two public MQTT relays, [EMQX](https://www.emqx.com/en/mqtt/public-mqtt5-broker) and [HiveMQ](https://www.hivemq.com/mqtt/public-mqtt-broker/). There, nicknames and scores travel unencrypted between players' browsers, and scores are not checked.
 
 ## Credits
 

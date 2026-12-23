@@ -4,6 +4,7 @@ set -eu
 cd "$(dirname "$0")"
 mkdir -p docs
 blood build bloodmath.web --target wasm32-unknown-unknown --emit cdylib -o web/bloodmath.wasm
+cp web/bloodmath.wasm server/bloodmath.wasm
 python3 -I - <<'P'
 import base64
 w = base64.b64encode(open('web/bloodmath.wasm', 'rb').read()).decode()

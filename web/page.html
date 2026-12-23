@@ -259,6 +259,7 @@ function fly(row,cell){
 }
 function right(now){
   const row=G.q[1],cell=place(row),scared=dread>.4;G.score++;G.streak++;
+  if(net.st==='duel')room?.answer?.(G.i-1,G.q[3]);
   G.log.push({q:text(G.q),row,s:(now-G.askedAt)/1000,at:now-G.goAt});
   fly(row,cell);light(row);
   if(cell>=0){change[cell]={t:now+(calm?0:140),up:true};if(!calm)spring()[cell*2+1]+=5}
@@ -347,7 +348,7 @@ function idle(){const quit=net.st==='duel'&&(state==='play'||state==='count');pu
 function accept(p,id,seed,st){net={st,peer:p.peer,id,seed,at:pc(),seen:pc(),taken:0,spare:st==='ready'?{offer:net.offer,seed:net.seed}:null};put({st:'duel',offer:null,duel:{id,s:0,hits:0,b:0,done:false}});if(st==='duel')duel(p);lobby()}
 const tag=(id,peer)=>id+'-'+peer.slice(0,8);
 function pair(){
-  if(!room||net.st==='idle')return;
+  if(!room||room.arena||net.st==='idle')return;
   const me=mine(),now=pc(),all=others(),them=net.peer&&all.find(p=>p.peer===net.peer);if(!me)return;
   if(net.st==='ready'){
     const d=them?.presence.duel?.id;
@@ -387,7 +388,7 @@ function duel(p){
 let shared='';
 function share(done=false){if(net.st!=='duel')return;const d={id:net.id,s:G.score,hits:G.sent,b:done?0:mask(),done},k=JSON.stringify(d);if(k!==shared){shared=k;put({duel:d})}}
 function lobby(){
-  const n=others().length,w=others().filter(p=>p.presence.st==='seek').length,seeking=net.st!=='idle';
+  const n=room?.arena?room.count.here-1:others().length,w=room?.arena?room.count.waiting:others().filter(p=>p.presence.st==='seek').length,seeking=net.st!=='idle';
   put$($('lobby'),!room?netWhy:seeking?(w||net.st!=='seek'?'Found someone, connecting…':'Waiting for a player. Share this page to invite one.'):w?`${w} ${w===1?'player is':'players are'} waiting for a game.`:n?`${n} other ${n===1?'person':'people'} here. Nobody is waiting yet.`:'Nobody else is here yet. 60 seconds, same questions.');
   if(set.mode==='online'){put$($('start'),seeking?'Cancel':'Find an opponent');$('start').disabled=!room}
 }
@@ -401,7 +402,53 @@ if(hosted)(async()=>{
   room=r;put({st:'idle'});r.onPeers(heard,closed);lobby();
 })();
 
-// ---- everywhere else, players meet through public message relays (MQTT over WebSocket) ----
+// ---- everywhere else, players meet on the game's own server, server/arena.js ----
+// It checks every answer and keeps the score. If it cannot be reached, the public relays below take over.
+const ARENA='wss://bloodmath.chinmaypvt04.workers.dev/arena';
+let arena=null;
+function enter(){
+  if(arena||relay||hosted)return;
+  const here=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)||location.hostname.endsWith('.workers.dev');
+  let ws,mine={},them=null,opened=false,tries=0,count={here:1,waiting:0};
+  const send=m=>{if(ws.readyState===1)ws.send(JSON.stringify(m))};
+  const api={arena:true,get count(){return count},
+    peers:()=>[{peer:'me',sameTab:true,kind:'viewer',presence:mine},...(them?[{peer:'them',sameTab:false,kind:'viewer',presence:them}]:[])],
+    async presence(patch){
+      const was=mine;mine={...mine,...patch};for(const k in mine)if(mine[k]===null)delete mine[k];
+      if(mine.st==='seek'&&was.st!=='seek'){them=null;send({t:'seek',nick:mine.nick})}
+      else if(mine.st==='idle'&&was.st!=='idle')send({t:'idle'});
+      else if(mine.st==='duel'&&mine.duel){if(mine.duel.done)send({t:'done'});else if(mine.duel.b!==was.duel?.b)send({t:'play',b:mine.duel.b,h:mine.duel.hits})}
+    },
+    answer(i,v){send({t:'play',i,v,b:mask(),h:G.sent});mine={...mine,duel:{...mine.duel,b:mask()}}}};
+  arena=api;
+  function join(){
+    ws=new WebSocket(here?location.origin.replace(/^http/,'ws')+'/arena':ARENA);
+    const late=setTimeout(()=>ws.close(),7000);let ping;
+    ws.onopen=()=>{clearTimeout(late);opened=true;tries=0;room=api;mine={st:'idle'};ping=setInterval(()=>ws.readyState===1&&ws.send('ping'),25000);lobby()};
+    ws.onmessage=ev=>{
+      if(ev.data==='pong')return;let m;try{m=JSON.parse(ev.data)}catch{return}
+      if(m.t==='count'){count=m;lobby()}
+      else if(m.t==='match'){if(net.st==='seek')send({t:'ready'});else send({t:'idle'})}
+      else if(m.t==='go'){
+        them={st:'duel',nick:m.name,duel:{id:m.id,s:0,hits:0,b:0,done:false}};
+        net={st:'duel',peer:'them',id:m.id,seed:m.seed>>>0,at:pc(),seen:pc(),taken:0};mine={...mine,st:'duel',duel:{id:m.id,b:0}};shared='';duel({presence:them});
+      }
+      else if(m.t==='them'&&them)them={...them,duel:{...them.duel,s:m.s,hits:m.h,b:m.b}};
+      else if(m.t==='left'&&them){if(state==='count')seek();else them={...them,duel:{...them.duel,left:true}}}
+      else if(m.t==='end'&&them){if(G&&G.rival?.net)G.score=m.you;them={...them,duel:{...them.duel,s:m.them,done:true}};mine={...mine,st:'idle'}}
+      else if(m.t==='asleep'&&net.st==='seek'){net={st:'idle'};lobby()}
+    };
+    ws.onclose=()=>{
+      clearTimeout(late);clearInterval(ping);them=null;if(room===api)room=null;
+      if(net.st==='seek')net={st:'idle'};
+      if(!opened){arena=null;meet();return}
+      netWhy='Reconnecting…';lobby();setTimeout(join,Math.min(1000*2**tries++,15000));
+    };
+  }
+  join();
+}
+
+// ---- the fallback: public message relays (MQTT over WebSocket) ----
 // Every message goes through every relay, so one of them can fail unnoticed. To run your own, change RELAYS and APP.
 const RELAYS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'],APP='bm1-7f3a91c2';
 let relay=null;
@@ -472,7 +519,7 @@ DRUM.forEach((d,r)=>{const b=document.createElement('button'),s=document.createE
 for(let i=1;i<9;i++){const n=document.createElement('i');n.textContent=i;$('nums').append(n)}
 function home(){
   if(net.st!=='idle'&&(set.mode!=='online'||net.st==='duel'))idle();
-  if(set.mode==='online')meet();
+  if(set.mode==='online')enter();
   $('local').hidden=set.mode==='online';$('online').hidden=set.mode!=='online';$('levels').hidden=set.mode!=='computer';
   const run=best[bestKey(set.len,set.ops)],has=!!run?.times?.length;$('level-4').disabled=!has;
   if(!has&&set.level===4){set.level=1;$('level-1').checked=true}

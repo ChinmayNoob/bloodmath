@@ -1,0 +1,11 @@
+{
+  // One Worker: the built page in docs/, and the 1v1 server at /arena.
+  "name": "bloodmath",
+  "main": "server/arena.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./docs", "binding": "ASSETS", "run_worker_first": ["/arena"] },
+  "durable_objects": { "bindings": [{ "name": "ARENA", "class_name": "Arena" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Arena"] }],
+  "workers_dev": true,
+  "preview_urls": false
+}
