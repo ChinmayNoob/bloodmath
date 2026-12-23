@@ -47,7 +47,9 @@ Solo and computer games also work by opening `docs/index.html` directly.
 
 ## Deploy
 
-`npx wrangler deploy` puts the page and the 1v1 server on Cloudflare as one Worker. The server needs one Durable Object, which the free plan includes, with daily limits. On another account, change `routes` in `wrangler.jsonc`, `ARENA` in `web/page.html` and `HOSTS` in `server/arena.js` to your own address.
+Every push to `main` deploys to https://bloodmath.chinmay.fyi through Cloudflare's Git integration. Cloudflare has no Blood compiler, so run `./build.sh` and commit `docs/index.html` and `server/bloodmath.wasm` with your change.
+
+To deploy by hand, `npx wrangler deploy` puts the page and the 1v1 server on Cloudflare as one Worker. The server needs one Durable Object, which the free plan includes, with daily limits. On another account, change `routes` in `wrangler.jsonc`, `ARENA` in `web/page.html` and `HOSTS` in `server/arena.js` to your own address.
 
 ## Online play
 
