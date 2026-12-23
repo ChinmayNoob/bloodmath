@@ -6,6 +6,7 @@
   "assets": { "directory": "./docs", "binding": "ASSETS", "run_worker_first": ["/arena"] },
   "durable_objects": { "bindings": [{ "name": "ARENA", "class_name": "Arena" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Arena"] }],
+  "routes": [{ "pattern": "bloodmath.chinmay.fyi", "custom_domain": true }],
   "workers_dev": true,
   "preview_urls": false
 }

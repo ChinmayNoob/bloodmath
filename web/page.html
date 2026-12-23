@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>if(location.protocol==='http:'&&location.hostname.endsWith('.chinmay.fyi'))location.protocol='https:'</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bloodmath</title>
 <meta name="claude:search" content="Bloodmath is an arithmetic speed game, like Zetamac crossed with a drum machine and a horror story. You type answers against the clock, every right answer adds a drum to a looping beat, and the beat keeps a huge eye asleep. Play solo, race a computer rival or your own best run, or duel another person live. It is black and crimson, with dithered shapes, choirs and an organ.">
@@ -408,7 +409,7 @@ const ARENA='wss://bloodmath.chinmaypvt04.workers.dev/arena';
 let arena=null;
 function enter(){
   if(arena||relay||hosted)return;
-  const here=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)||location.hostname.endsWith('.workers.dev');
+  const here=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)||/\.(workers\.dev|chinmay\.fyi)$/.test(location.hostname);
   let ws,mine={},them=null,opened=false,tries=0,count={here:1,waiting:0};
   const send=m=>{if(ws.readyState===1)ws.send(JSON.stringify(m))};
   const api={arena:true,get count(){return count},

@@ -6,7 +6,7 @@ An arithmetic speed game with a drum machine and something asleep behind it.
 
 Type the answer, get the next question. Every right answer adds a drum to a looping beat, and the beat keeps the thing asleep. Stop answering, and it wakes.
 
-**Play:** https://bloodmath.chinmaypvt04.workers.dev
+**Play:** https://bloodmath.chinmay.fyi
 
 ![Laptop, phone and sideways phone](screens/layouts.png)
 
@@ -47,7 +47,7 @@ Solo and computer games also work by opening `docs/index.html` directly.
 
 ## Deploy
 
-`npx wrangler deploy` puts the page and the 1v1 server on Cloudflare as one Worker. The server needs one Durable Object, which the free plan includes, with daily limits. On another account, change `ARENA` in `web/page.html` and `HOSTS` in `server/arena.js` to your own address.
+`npx wrangler deploy` puts the page and the 1v1 server on Cloudflare as one Worker. The server needs one Durable Object, which the free plan includes, with daily limits. On another account, change `routes` in `wrangler.jsonc`, `ARENA` in `web/page.html` and `HOSTS` in `server/arena.js` to your own address.
 
 ## Online play
 

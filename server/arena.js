@@ -5,7 +5,7 @@ import core from './bloodmath.wasm';
 
 const COUNTDOWN = 4000, LENGTH = 60000, GRACE = 1500, READY = 2500;
 const FASTEST = 250;                 // nobody keeps up more than four answers a second; short bursts are just the network
-const HOSTS = /^(bloodmath\.[a-z0-9-]+\.workers\.dev|chinmaynoob\.github\.io|localhost|127\.0\.0\.1)$/;
+const HOSTS = /^(bloodmath\.chinmay\.fyi|bloodmath\.chinmaypvt04\.workers\.dev|chinmaynoob\.github\.io|localhost|127\.0\.0\.1)$/;
 
 export default {
   async fetch(request, env) {
